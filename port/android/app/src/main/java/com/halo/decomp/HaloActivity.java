@@ -23,6 +23,7 @@ import android.view.KeyEvent;
 import android.widget.ImageView;
 import android.widget.FrameLayout;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -309,6 +310,26 @@ public class HaloActivity extends SDLActivity implements InputManager.InputDevic
 
     private String tr(String english, String french) {
         return "fr".equals(getResources().getConfiguration().getLocales().get(0).getLanguage()) ? french : english;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (touchControls != null && event.getAction() == KeyEvent.ACTION_DOWN
+                && event.getRepeatCount() == 0
+                && (event.isFromSource(InputDevice.SOURCE_GAMEPAD)
+                    || event.isFromSource(InputDevice.SOURCE_DPAD))) {
+            touchControls.controllerUsed();
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (touchControls != null && event.getActionMasked() == MotionEvent.ACTION_MOVE
+                && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
+            touchControls.controllerMoved(event);
+        }
+        return super.dispatchGenericMotionEvent(event);
     }
 
     /** the system's file picker, for the touch layout; no storage permission */
