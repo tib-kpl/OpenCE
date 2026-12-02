@@ -495,7 +495,7 @@ int host_sdl_text_input(uint32_t window, int type)
 keyboard's own hide key goes unseen) */
 int host_sdl_text_input_active(uint32_t window)
 {
-	SDL_Window *object = handle_get(window, _handle_window);
+	SDL_Window *object = host_sdl_handle_get(window, _handle_window);
 
 	return object && SDL_TextInputActive(object) ? 1 : 0;
 }

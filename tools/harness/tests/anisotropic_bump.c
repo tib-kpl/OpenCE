@@ -12,6 +12,12 @@ test_anisotropic_bump.py takes the code from the sources (under_test.inc).
 
 #include "harness.h"
 
+/* (the fork's d3d8_gl.c compares the sampler words with this) */
+static int words_equal(const void *a, const void *b, size_t size)
+{
+	return !memcmp(a, b, size);
+}
+
 typedef unsigned int GLuint;
 typedef int BOOL;
 typedef unsigned long DWORD;

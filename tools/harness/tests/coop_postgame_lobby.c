@@ -27,6 +27,8 @@ static void network_game_server_start_now(void *server) { started++; }
 static boolean load_screen(char const *name) { screen = name; loaded++; return TRUE; }
 #define ui_widget_load_by_name_or_tag(name, ...) load_screen(name)
 #define error(...) CHECK(FALSE, "screen load failed")
+/* (the fork's split screen path goes here when its lobby will not load) */
+static void main_goto_main_menu(void) { CHECK(FALSE, "went to the main menu"); }
 
 #include "under_test.inc"
 

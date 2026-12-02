@@ -40,6 +40,9 @@ static struct object_datum *object_iterator_next(struct object_iterator *iterato
 }
 static real_matrix4x3 *object_get_node_matrices(long index) { return nodes; }
 static real_matrix4x3 *biped_ragdoll_drawn_nodes(long index) { return NULL; }
+static boolean interpolation_cut_pending;
+static long interpolation_cut_tick = -1;
+static real_matrix4x3 *render_interpolation_carried_nodes(long index) { return NULL; }
 
 #include "under_test.inc"
 

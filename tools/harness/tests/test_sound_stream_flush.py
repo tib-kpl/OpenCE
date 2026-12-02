@@ -26,6 +26,8 @@ def generated(fault=None):
     code = function(game, "dsound_channel_callback") + "\n" + function(game, "channel_stop") + "\n"
     code += "\n".join(function(backend, name) for name in ["samples_spare", "packet_release", "stream_complete_head",
         "streams_complete_finished", "stream_from_interface", "stream_flush", "DirectSoundGetStreamVoiceStatus"])
+    code += "\n" + "\n".join(function(game, name) for name in
+        ["dsound_channel_stopped", "dsound_virtual_stop", "dsound_virtual_remap"])
     if fault:
         code = mutated(code, *fault)
     return (("types.inc", stream_types()), ("under_test.inc", code))

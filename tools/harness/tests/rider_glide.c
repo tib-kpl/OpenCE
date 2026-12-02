@@ -132,6 +132,15 @@ static void biped_get_physics_pill(long index, real_point3d *base, real *height,
 }
 static real game_time_get_tick_fraction(void) { return 1.0f; }
 static boolean cinematic_in_progress(void) { return in_cinematic; }
+/* (the fork's render_interpolation.c: ragdoll poses, plasma lighting and the direct camera) */
+static real_matrix4x3 *biped_ragdoll_drawn_nodes(long index) { return NULL; }
+static void plasma_lighting_frame_begin(void) { }
+static void plasma_lighting_frame_end(void) { }
+static unsigned long config_changes(void) { return 0; }
+static int config_boolean(const char *name) { return 0; }
+static boolean director_inhibited_facing(short player) { return FALSE; }
+static void player_control_get_facing_direction(short player, real_vector3d *forward) { }
+static void observer_up_from_forward(real_vector3d const *forward, real_vector3d *up) { }
 
 #include "under_test.inc"
 
