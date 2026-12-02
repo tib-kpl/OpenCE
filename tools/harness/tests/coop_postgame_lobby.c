@@ -64,12 +64,14 @@ int main(int argc, char **argv)
     else CASE("splitscreen")
     {
         splitscreen = TRUE;
-        expected = "splitscreen_map_select_postgame_wrapper";
+        expected = "connected_pregame_screen";  /* (the fork: the PC menus' lobby, countdown paused) */
+        expect_pause = TRUE;
     }
     else CASE("quickstart")
     {
         splitscreen = quickstart = TRUE;
-        expected = "splitscreen_pregame_wrapper_normal";
+        expected = "connected_pregame_screen";
+        expect_pause = TRUE;
     }
     else CASE("mcc-restart") { restart = TRUE; campaign = FALSE; }
     else CASE("mcc-split-restart")

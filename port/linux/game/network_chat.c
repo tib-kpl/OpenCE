@@ -2237,7 +2237,11 @@ void network_chat_update(
 			{
 				chat_input_begin(_chat_channel_everyone, NONE, FALSE);
 				if (!chat_input.active) return;
-				chat_keyboard_begin(FALSE);
+				{
+					short requested_port = NONE;  /* (no controller asked: the touch controls' or the D-pad's request) */
+
+					chat_keyboard_begin(requested_port != NONE);
+				}
 			}
 		}
 		return;

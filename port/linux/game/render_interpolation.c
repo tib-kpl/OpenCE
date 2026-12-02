@@ -843,7 +843,7 @@ static real_matrix4x3 *interpolated_object_node_matrices(long object_index)
 		short node_index;
 		/* (so written that a position not a number snaps) */
 		/* (a still one's two poses are the same: drawn as it is, unblended) */
-		boolean snap = record->still || record->pose_jumps || !(distance_squared(&previous[0].position, &latest[0].position) <=
+		boolean snap = record->pose_jumps || record->still || !(distance_squared(&previous[0].position, &latest[0].position) <=
 			OBJECT_SNAP_DISTANCE * OBJECT_SNAP_DISTANCE);
 
 		if (!snap)

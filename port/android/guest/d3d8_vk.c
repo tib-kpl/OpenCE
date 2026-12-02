@@ -562,6 +562,14 @@ void xgpu_static_forget_all(void)
 	}
 }
 
+/* (the desktop renderer drops the ranges overlapping this one; here every range goes, and the next draws take theirs again) */
+void xgpu_static_buffers_invalidate(const void *address, unsigned long size)
+{
+	(void)address;
+	(void)size;
+	xgpu_static_forget_all();
+}
+
 /* display.shadow_resolution: the size the shadow maps are drawn at, as in
 d3d8_gl.c. Each object's shadow is drawn from above into a 128x128 map,
 blurred into another and projected onto the level under it

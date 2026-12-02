@@ -1694,6 +1694,13 @@ void halo_custom_edition_texels_channels(const void *texels, unsigned char chann
 	}
 }
 
+/* (Halo PC's coordinate convention, "normalized", is the desktop sampler's: this texture cache keeps the channel order) */
+void halo_custom_edition_texels_register(const void *texels, unsigned char channel_order, int normalized)
+{
+	(void)normalized;
+	halo_custom_edition_texels_channels(texels, channel_order);
+}
+
 void halo_custom_edition_texels_forget(void)
 {
 	custom_edition_hud_meter_active = 0;

@@ -426,6 +426,14 @@ void xgpu_static_forget_all(void)
 {
 }
 
+/* (the desktop renderer drops the ranges overlapping this one; here every range goes, and the next draws take theirs again) */
+void xgpu_static_buffers_invalidate(const void *address, unsigned long size)
+{
+	(void)address;
+	(void)size;
+	xgpu_static_forget_all();
+}
+
 /* display.shadow_resolution, display.per_pixel_lighting and
 display.anti_aliasing are the OpenGL renderer's (d3d8_gl.c): here the shadow
 maps stay the Xbox's 128x128, every draw is lit as its vertex shader lights
