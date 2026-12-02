@@ -1798,32 +1798,6 @@ static char const *pause_text(int end_game)
 	return end_game ? "END GAME" : "SETTINGS";
 }
 
-/* the list's buttons that run a function: choose team in a game that has no
-choice, restart and new game on a machine that is not the host's */
-static void pause_restrict(struct ui_widget_definition const *list, boolean host)
-{
-	struct ui_widget_child_reference const *children = list->child_widgets.address;
-	long child;
-
-	for (child = 0; child < list->child_widgets.count; child++)
-	{
-		struct ui_widget_definition *button;
-
-		if (children[child].widget_tag.index == NONE ||
-			DATUM_INDEX_TO_ABSOLUTE_INDEX(children[child].widget_tag.index) >= build.first_index)
-		{
-			continue;
-		}
-		button = tag_get(UI_WIDGET_DEFINITION_TAG, children[child].widget_tag.index);
-		if ((!pause_team_enabled() && definition_runs(button, PAUSE_FUNCTION_CHOOSE_TEAM, 0)) ||
-			(!host && (definition_runs(button, PAUSE_FUNCTION_RESTART, 0) ||
-				definition_runs(button, PAUSE_FUNCTION_NEW_GAME, 0))))
-		{
-			pause_button_disable(button);
-		}
-	}
-}
-
 static long pause_list_patch(struct cache_file_tag_instance *instances, struct ui_widget_definition *list, long quit,
 	boolean host, boolean authored_settings, short *growth)
 {
