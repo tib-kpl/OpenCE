@@ -50,7 +50,7 @@ def test_tick_finds_it():
     taken = tick.index('object_get_node_matrices(iterator.index)')
     assert tick.index('record->pose_jumps = continuing && pose_jumps(', taken) > taken
     assert 'record->moves_valid = continuing;' in tick
-    frame = function(source, 'render_interpolation_object_node_matrices')
+    frame = function(source, 'interpolated_object_node_matrices')  # (the fork splits it from the public one)
     assert 'boolean snap = record->pose_jumps ||' in frame
 
 
