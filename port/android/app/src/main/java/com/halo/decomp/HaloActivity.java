@@ -320,7 +320,7 @@ public class HaloActivity extends SDLActivity implements InputManager.InputDevic
                     || event.isFromSource(InputDevice.SOURCE_DPAD))) {
             touchControls.controllerUsed();
         }
-        return super.dispatchKeyEvent(event);
+        return (settingsShortcut != null && settingsShortcut.key(event)) || super.dispatchKeyEvent(event);
     }
 
     @Override
@@ -1288,10 +1288,6 @@ public class HaloActivity extends SDLActivity implements InputManager.InputDevic
     @Override public void onInputDeviceRemoved(int id) {
         if (settingsShortcut != null) settingsShortcut.disconnect(id);
         updateSettingsAccess();
-    }
-
-    @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        return (settingsShortcut != null && settingsShortcut.key(event)) || super.dispatchKeyEvent(event);
     }
 
     // ---------- full screen
