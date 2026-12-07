@@ -291,6 +291,7 @@ static const struct config_setting config_settings[] =
 		"True: a small shadow's map is drawn every other frame, the frame\n"
 		"between projecting the one kept where its object is now. Less GPU time\n"
 		"with many shadows in view. False: each shadow's map each frame." },
+#ifdef HALO_SWITCH
 	{ "display.big_sprite_limit", _config_integer, "8", "HALO_BIG_SPRITE_LIMIT", _environment_value, _platform_all,
 #else
 	{ "display.big_sprite_limit", _config_integer, "11", "HALO_BIG_SPRITE_LIMIT", _environment_value, _platform_all,
