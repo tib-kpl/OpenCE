@@ -999,9 +999,9 @@ def generate_android_build(n: Writer, sln: Any) -> None:
     # Include MCC's decoder notice in the APK as well as the release archive.
     staged_bcdec_license = assets_dir / "bcdec-LICENSE.txt"
     n.build(outputs=staged_bcdec_license, rule="android_copy", inputs=Path("port/third_party/bcdec/LICENSE"))
-timer = talking_timer_pack.build(n, "android", assets_dir)
-timer_notice = assets_dir / "talking-timer-voice-LICENSE.txt"
-n.build(outputs=timer_notice, rule="android_copy", inputs=talking_timer_pack.NOTICE)
+    timer = talking_timer_pack.build(n, "android", assets_dir)
+    timer_notice = assets_dir / "talking-timer-voice-LICENSE.txt"
+    n.build(outputs=timer_notice, rule="android_copy", inputs=talking_timer_pack.NOTICE)
     staged_all = [libmain, staged_sdl, staged_image, staged_relocations, staged_vk_image, staged_vk_relocations,
                   staged_brokers, timer, timer_notice, settings_font, settings_font_license, staged_bcdec_license, *probe_staged]
     n.build(outputs="android", rule="phony", inputs=staged_all)
