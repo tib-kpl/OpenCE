@@ -144,6 +144,7 @@ void platform_request_quit(void);
 char const *pc_menu_function_name(long function_index);
 char const *pc_menu_game_data_input_name(long function_index);
 void event_manager_post_button(short controller_index, short button_index);
+long config_integer(char const *name);
 int config_text(char const *name, char *text, unsigned int size);
 int config_write(char const *name, char const *value);
 int config_boolean(char const *name);
@@ -306,6 +307,23 @@ static boolean text_is_number(char const *text, double *number)
 	return *text && !*end;
 }
 
+/* Both reticle spinners offer 50% to 200% in steps of ten. Keep a size from
+config.toml selectable even when it falls between or outside those presets. */
+boolean pc_menu_custom_reticle_size(char *value, char *label, unsigned int capacity)
+{
+	double multiple;
+	long tenths;
+
+	if (!config_text("display.reticle_scale", value, capacity) ||
+		!text_is_number(value, &multiple) || !(multiple >= 0.25 && multiple <= 4.0))
+		return FALSE;
+	tenths = (long)(multiple * 10.0 + 0.5);
+	if (tenths >= 5 && tenths <= 20 && multiple == tenths / 10.0)
+		return FALSE;
+	snprintf(label, capacity, "%.15g%%", multiple * 100.0);
+	return TRUE;
+}
+
 /* whether the widget is one of a spinner's items, which the game makes of
 its strings from its own definition, handlers and all (ui_widget.c,
 ui_widget_load_children_recursive) */
@@ -414,9 +432,7 @@ static boolean setting_text(char const *name, char *text, unsigned int size, boo
 {
 	short index;
 	int grouped = lighting_menu_text(name, text, size, default_value);
-
-	if (grouped >= 0)
-		return grouped;
+	if (grouped >= 0) return grouped;
 
 	/* (DISCORD ACCOUNT's LINK: no change, until one is chosen; the master a
 	server that refused this machine for its VPN is listed by, chosen
@@ -438,6 +454,8 @@ static boolean setting_text(char const *name, char *text, unsigned int size, boo
 		{
 			return FALSE;
 		}
+		if (!strcmp(name, "display.shadow_resolution") && !default_value && config_integer(name) > 4096)
+			snprintf(text, size, "4096");
 		/* (display.mode empty: display.fullscreen's, as the window has it:
 		sdl_platform.c) */
 		if (!strcmp(name, "display.mode") && !text[0])
@@ -561,9 +579,7 @@ static boolean setting_save(struct widget_instance *widget)
 	if (widget->parameters.list.selected_index == setting->loaded_index)
 		return TRUE;
 	written = lighting_menu_write(setting->setting, setting->values[widget->parameters.list.selected_index]);
-	if (written < 0)
-		written = config_profile_write(settings_profile_folder(), setting->setting,
-			setting->values[widget->parameters.list.selected_index]);
+	if (written < 0) written = config_write(setting->setting, setting->values[widget->parameters.list.selected_index]);
 	if (!written)
 	{
 		platform_log("menus: could not write %s", setting->setting);
@@ -2664,6 +2680,32 @@ static void settings_help(struct widget_instance *list)
 	help->parameters.text_box.string_list_index = index;
 }
 
+/* Use the spinner's pending mode so choosing Hard or Soft reveals its
+   options before OK saves the settings. */
+static void shadow_rows_show(struct widget_instance *list)
+{
+	struct widget_instance *mode = named(list, "modern_shadows_spinner", 0);
+	struct pc_menu_setting *setting = mode ? pc_menu_setting_get(mode->definition_tag_index) : NULL;
+	struct widget_instance *row;
+	short index;
+	boolean modern;
+
+	if (!setting)
+		return;
+	index = mode->parameters.list.selected_index;
+	modern = index >= 0 && index < setting->value_count && strcmp(setting->values[index], "off") != 0;
+	for (row = list->child; row; row = row->next)
+	{
+		if (!strncmp(row->name, "op_", 3) && row != mode->parent && strcmp(row->name, "op_shadow_resolution"))
+			row->visible = modern;
+	}
+	if (list->focused_child && !list->focused_child->visible)
+	{
+		list->focused_child = mode->parent;
+		list->parameters.list.selected_index = 0;
+	}
+}
+
 /* Video Setup's Resolution and Window Size, in the one row's place
 (tools/port_settings.py): the one the display mode shown uses (Window Size
 the window's, Resolution fullscreen's and borderless's) is shown, and the
@@ -2990,6 +3032,7 @@ static void discord_account_show(struct widget_instance *list)
 /* Graphics' button style follows the pending HUD choice, including Defaults.
 The remaining options close the gap; the help and bottom buttons stay put. */
 #include "controller_buttons.h"
+#include "../src/dualsense.h"
 #include "keyboard_prompts.h"
 #include "menu_button_glyphs.h"
 #include "controller_button_menu.inl"
@@ -10492,12 +10535,10 @@ short menu_functions_glyph_offset(struct widget_instance *widget)
     return compact ? extra - balance / 2 : -extra;
 }
 
-/* MCC owns its generated key items. Only keyboard mode asks it for their
- * identities; native controller drawing and the Xbox menu choice stay intact. */
+/* MCC's generated footer icons carry their button identity in the parent. */
 short menu_functions_glyph_button(struct widget_instance *widget, short native)
 {
-    if (native == NONE && widget->parent &&
-        menu_button_glyph_keyboard_active(controller_of(widget)))
+    if (native == NONE && widget->parent)
         return mcc_pause_key_button(widget->parent->definition_tag_index, widget->definition_tag_index);
     return native;
 }
@@ -11779,7 +11820,7 @@ static struct gametype_option const gametype_options[] =
 	/* (and the text chat: port/linux/game/network_chat.c) */
 	{ "text_chat_spinner", _option_setting, 0, 0, 3, { 0 }, "network.text_chat", { "on", "links", "off" } },
 	{ "aim_assist_spinner", _option_setting, 0, 0, 2, { 0 }, "network.block_mouse_aim_assist", { "false", "true" } },
-	/* (the shield effects every machine draws: network_shield_effects.c) */
+	/* (the shield effects every machine draws: network_host_policy.c) */
 	{ "shield_effects_spinner", _option_setting, 0, 0, 7, { 0 }, "network.shield_effects",
 		{ "stock", "glow", "light_show", "overshield", "glow_overshield", "light_show_overshield", "players" } },
 	/* co-op's options (Server Setup's CO-OP OPTIONS: tools/port_settings.py's
@@ -13226,6 +13267,8 @@ void pc_menu_game_data_function_invoke(
 		dynamic_lighting_rows_show(widget);
 		settings_help(widget);
 	}
+	else if (!strcmp(name, "port shadow rows"))
+		shadow_rows_show(widget);
 	else if (!strcmp(name, "port hdr calibration"))
 		hdr_calibration_update(widget);
 	else if (!strcmp(name, "controls update menu"))

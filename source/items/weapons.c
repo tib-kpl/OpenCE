@@ -220,6 +220,7 @@ symbols in this file:
 #include "game/cheats.h"
 #include "muzzle_lighting.h" /* port: port/linux/game/muzzle_lighting.c */
 #include "mcc_script_effects.h" /* port: MCC host-approved ammunition prediction */
+#include "muzzle_lighting.h" /* port: port/linux/game/muzzle_lighting.c */
 #include "mcc_campaign.h" /* port: MCC host-approved reserve/battery prediction */
 #include "game/game.h"
 #include "game/game_engine.h"
@@ -2637,6 +2638,8 @@ static void trigger_create_projectiles(
 				projectile_object_index= object_new(&data);
 				if (projectile_object_index!=NONE)
 				{
+					/* port: associate the optional firing light with its launching weapon. */
+					muzzle_lighting_projectile_created(projectile_object_index, weapon_index);
 					if (inside_bsp)
 					{
 						real_point3d camera_position;

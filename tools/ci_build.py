@@ -205,6 +205,10 @@ def main() -> int:
             print(f"{pdb.relative_to(ROOT)} -> {symbols.relative_to(ROOT)}", flush=True)
     # OpenCE's own licence, the AGPL, which asks each copy to carry its text
     shutil.copy2(ROOT / "LICENSE", dist / "LICENSE.txt")
+    # DualSense effect packing and SDL's PS5 output format/palette.
+    for name in ("TriggerEffectGenerator", "SDL"):
+        shutil.copy2(ROOT / f"port/third_party/dualsense/{name}-LICENSE.txt",
+                     dist / f"dualsense-{name}-LICENSE.txt")
     if args.platform != "web":
         # internet play's DTLS with browsers, and the Linux self-updater's TLS
         # (port/third_party/mbedtls), whose Apache license asks the same
@@ -242,6 +246,9 @@ def main() -> int:
     # notice
     shutil.copy2(ROOT / "port/assets/menus/controllers/Gamepad-Asset-Pack-LICENSE.txt",
                  dist / "Gamepad-Asset-Pack-LICENSE.txt")
+    # the talking timer's voice, shipped with every build: CC BY 4.0 asks
+    # copies to credit its creator
+    shutil.copy2(ROOT / "port/assets/sound/talking_timer/LICENSE", dist / "talking-timer-voice-LICENSE.txt")
     # internet play's MQTT brokers, a file beside the game (network.brokers_file;
     # Android's APK has its own copy)
     if args.platform != "android":
@@ -267,6 +274,7 @@ def main() -> int:
         # under the same license
         shutil.copy2(ROOT / "port/assets/fonts/OpenCE-OFL.txt", dist / "OpenCE-OFL.txt")
     if args.platform in ("linux", "windows"):
+        shutil.copy2(ROOT / "build" / args.platform / "talking-timer.bin", dist)
         # the dedicated server's examples: init.txt's commands and gametype
         # files (docs/dedicated_server.md, "Files")
         shutil.copy2(ROOT / "deploy/init.txt.example", dist / "init.txt.example")

@@ -1,4 +1,5 @@
-/* Consolidated ON/OFF controls stage changes until the player saves. */
+/* Consolidated ON/OFF controls stage changes until the player saves. Old
+   preferences are reset once by the platform configuration loader. */
 #include "lighting_menu.h"
 #include <string.h>
 #include <stdio.h>
@@ -44,25 +45,13 @@ int lighting_menu_text(const char *name, char *text, unsigned int size, int defa
 int lighting_menu_write(const char *name, const char *value)
 {
 	const struct lighting_menu_group *group = lighting_menu_group(name);
-	int i, before[5];
+	int i;
 	if (!group)
 		return -1;
 	if (strcmp(value, "true") && strcmp(value, "false"))
 		return 0;
 	for (i = 0; group->members[i]; i++)
-		before[i] = config_boolean(group->members[i]);
-	for (i = 0; group->members[i]; i++)
 		if (!config_write(group->members[i], value))
-		{
-			/* port: all or nothing: what this save already changed goes back */
-			while (--i >= 0)
-				config_write(group->members[i], before[i] ? "true" : "false");
 			return 0;
-		}
-	return 1;
-}
-
-int lighting_menu_available(void)
-{
 	return 1;
 }

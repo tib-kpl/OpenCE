@@ -251,6 +251,92 @@ int main(void) {
     compile_case(tmp_path, code)
     lights = (ROOT / "source/objects/object_lights.c").read_text()
     for name in ("lights_initialize_for_new_map", "lights_dispose_from_old_map", "lights_dispose"):
-        assert "overshield_effect_reset();" in function(lights, name)
+        assert "shield_glow_reset();" in function(lights, name)
+    for renderer in ("port/linux/game/shield_glow.c", "port/android/guest/dynamic_lighting_disabled.c"):
+        assert "overshield_effect_reset();" in function((ROOT / renderer).read_text(), "shield_glow_reset")
 
 
+def test_existing_shield_glow_sampling(tmp_path):
+    text = (ROOT / "port/linux/game/shield_glow.c").read_text()
+    code = r'''
+#include <assert.h>
+#include <math.h>
+typedef int boolean;
+typedef float real;
+typedef unsigned char byte;
+typedef struct {real red,green,blue;} real_rgb_color;
+#define NONE (-1)
+#define _object_invisible_bit 0
+#define _shader_type_transparent_plasma_glow 10
+#define TEST_FLAG(flags, bit) ((flags) & (1u << (bit)))
+#define MAX(a,b) ((a) > (b) ? (a) : (b))
+#define MIN(a,b) ((a) < (b) ? (a) : (b))
+#define PIN(a,l,h) MIN(MAX(a,l),h)
+#define FALSE 0
+#define TRUE 1
+#define _object_dead_bit 0
+#define SHIELD_GLOW_RANGE 12.f
+typedef struct {real x,y,z;} real_point3d;
+typedef struct {real_point3d position;} real_matrix4x3;
+static real_rgb_color white={1,1,1}, *global_real_rgb_white=&white;
+static real shield_glow_scale=1.f;
+struct object_datum {long definition_index; struct {unsigned flags,damage_flags; real_point3d bounding_sphere_center;
+    struct {unsigned size;} node_matrices; real_rgb_color outgoing_change_colors[4]; real outgoing_function_values[4];} object;};
+static real_matrix4x3 nodes[2];
+static real_matrix4x3 *object_get_node_matrices(long index) {return nodes;}
+static real shield_glow_camera_distance(real_point3d *point) {return 0.f;}
+static int valid_real(real value) {return isfinite(value);}
+
+struct object_definition {struct {struct {long index;} modifier_shader;} object;};
+struct shader {struct {long type;} base;};
+'''
+    code += structure(text, "shield_glow_plasma") + "\n" + structure(text, "shield_glow_sample")
+    code += r'''
+static struct object_datum object;
+static struct object_definition definition;
+static struct {struct shader shader; struct shield_glow_plasma plasma;} shader;
+static struct {struct {real active_camouflage;} unit;} unit;
+static int overshield;
+static struct object_datum *object_try_and_get(long index) {return &object;}
+static struct object_definition *object_definition_get(long index) {return &definition;}
+static struct shader *shader_definition_get(long index) {return &shader.shader;}
+#define unit_get(index) (&unit)
+static boolean overshield_effect_light_sample(long index, real_rgb_color *color, real *coverage) {
+    color->red = overshield == 1 ? 1.f : .25f;
+    color->green = overshield == 1 ? .25f : 1.f;
+    color->blue = .5f; *coverage = .8f;
+    return overshield != 0;
+}
+static int near(real a, real b) {return fabsf(a-b) < .00001f;}
+'''
+    code += function(text, "shield_glow_sample")
+    code += r'''
+int main(void) {
+    struct shield_glow_sample sample;
+    object.object.node_matrices.size = sizeof(nodes);
+    shader.shader.base.type = 10;
+    shader.plasma.intensity_exponent_source = 1;
+    shader.plasma.intensity_exponent = 2.f;
+    shader.plasma.perpendicular_color.red = .2f;
+    shader.plasma.perpendicular_color.green = .8f;
+    shader.plasma.perpendicular_color.blue = .4f;
+    object.object.outgoing_function_values[0] = .5f;
+    assert(shield_glow_sample(7,&sample) && near(sample.strength,.25f));
+    assert(near(sample.color.red,.2f) && near(sample.color.green,.8f));
+    overshield = 2; assert(shield_glow_sample(7,&sample) && near(sample.strength,.8f));
+    assert(near(sample.color.green,.8f) && near(sample.color.red,.2f));
+    overshield = 1; assert(shield_glow_sample(7,&sample) && near(sample.strength,.8f));
+    assert(near(sample.color.red,.8f) && near(sample.color.green,.2f));
+    unit.unit.active_camouflage = .5f; assert(shield_glow_sample(7,&sample) && near(sample.strength,.4f));
+    object.object.flags = 1; assert(!shield_glow_sample(7,&sample));
+    object.object.flags = 0; definition.object.modifier_shader.index = NONE;
+    assert(!shield_glow_sample(7,&sample));
+    definition.object.modifier_shader.index = 0; object.object.damage_flags = 1;
+    assert(!shield_glow_sample(7,&sample));
+    object.object.damage_flags = 0; unit.unit.active_camouflage = 0.f; overshield = 0;
+    assert(shield_glow_sample(7,&sample) && near(sample.strength,.25f));
+    assert(near(sample.color.red,.2f) && near(sample.color.green,.8f));
+    return 0;
+}
+'''
+    compile_case(tmp_path, code)

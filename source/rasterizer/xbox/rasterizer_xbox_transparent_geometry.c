@@ -170,7 +170,7 @@ symbols in this file:
 #include "rasterizer/xbox/rasterizer_xbox_plasma_energy.h"
 #include "rasterizer/xbox/rasterizer_xbox_water.h"
 #include "rasterizer/xbox/shader_transparent_chicago_preprocessor.h"
-#include "needler_lighting.h" /* port: port/linux/game/needler_lighting.c */
+#include "held_weapon_lighting.h" /* port: port/linux/game/held_weapon_lighting.c */
 
 /* ---------- constants */
 
@@ -907,21 +907,16 @@ boolean rasterizer_transparent_geometry_is_enclosure(
 	{
 		return FALSE;
 	}
-	/* (port: the buffers where the map's window is: halo_port_window.h) */
-	IDirect3DVertexBuffer8_Lock(VERTEX_BUFFER_HARDWARE_FORMAT(outer), 0, 0, &outer_data, D3DLOCK_READONLY);
-	IDirect3DVertexBuffer8_Lock(VERTEX_BUFFER_HARDWARE_FORMAT(inner), 0, 0, &inner_data, D3DLOCK_READONLY);
-	IDirect3DIndexBuffer8_Lock(TRIANGLE_BUFFER_HARDWARE_FORMAT(triangles), 0, 0, &index_data, D3DLOCK_READONLY);
-#if defined(HALO_ANDROID) || defined(HALO_MOVABLE_WINDOW)
-	/* (an index buffer's lock is its data's address as the map has it) */
-	index_data = PORT_WINDOW_REBASE(index_data);
-#endif
+	IDirect3DVertexBuffer8_Lock(outer->hardware_format, 0, 0, &outer_data, D3DLOCK_READONLY);
+	IDirect3DVertexBuffer8_Lock(inner->hardware_format, 0, 0, &inner_data, D3DLOCK_READONLY);
+	IDirect3DIndexBuffer8_Lock(triangles->hardware_format, 0, 0, &index_data, D3DLOCK_READONLY);
 	result = rasterizer_transparent_encloses(outer_data, outer->count,
 		rasterizer_geometry_get_vertex_size(outer->type), (word const *)index_data,
 		triangles->count, triangles->type == _triangle_buffer_type_precompiled_strip,
 		inner_data, inner->count, rasterizer_geometry_get_vertex_size(inner->type));
-	IDirect3DIndexBuffer8_Unlock(TRIANGLE_BUFFER_HARDWARE_FORMAT(triangles));
-	IDirect3DVertexBuffer8_Unlock(VERTEX_BUFFER_HARDWARE_FORMAT(inner));
-	IDirect3DVertexBuffer8_Unlock(VERTEX_BUFFER_HARDWARE_FORMAT(outer));
+	IDirect3DIndexBuffer8_Unlock(triangles->hardware_format);
+	IDirect3DVertexBuffer8_Unlock(inner->hardware_format);
+	IDirect3DVertexBuffer8_Unlock(outer->hardware_format);
 	return result;
 }
 
@@ -952,6 +947,8 @@ void rasterizer_transparent_geometry_group_draw__internal(
 	struct transparent_geometry_group const *group,
 	boolean has_lightmap)
 {
+	/* port: compile optional loading-time material variants without geometry. */
+	if (material_prepare_draw()) return;
 	match_assert(
 		"c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_transparent_geometry.c",
 		109,
@@ -1078,6 +1075,8 @@ void rasterizer_transparent_geometry_group_draw(
 {
 	boolean success = TRUE;
 	boolean draw_active_camouflage_groups2 = FALSE;
+	/* port: loading preparation excludes layers that need real geometry. */
+	if (material_prepare_skip_shader(group ? group->shader : NULL)) return;
 
 	match_assert(
 		"c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_transparent_geometry.c",
@@ -3682,7 +3681,7 @@ static boolean transparent_model_world_bounds(
 		return FALSE;
 	}
 	stride = rasterizer_geometry_get_vertex_size(vertices->type);
-	IDirect3DVertexBuffer8_Lock(VERTEX_BUFFER_HARDWARE_FORMAT(vertices), 0, 0, &data, D3DLOCK_READONLY);
+	IDirect3DVertexBuffer8_Lock(vertices->hardware_format, 0, 0, &data, D3DLOCK_READONLY);
 	if (!data)
 	{
 		valid = FALSE;
@@ -3760,7 +3759,7 @@ static boolean transparent_model_world_bounds(
 			bounds[1][k] = i ? MAX(bounds[1][k], p[k]) : p[k];
 		}
 	}
-	IDirect3DVertexBuffer8_Unlock(VERTEX_BUFFER_HARDWARE_FORMAT(vertices));
+	IDirect3DVertexBuffer8_Unlock(vertices->hardware_format);
 	return valid;
 }
 
