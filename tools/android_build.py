@@ -549,11 +549,11 @@ def generate_guest_image(n: Writer, sln: Any, config: Dict[str, Any], *, arch: G
         if source.as_posix() in VARIADIC_PROTOTYPE_FILES:
             cflags += f" -include {PORT_DIR}/include/halo_android_variadic_prototypes.h"
         objects.append(guest_object(source, cflags))
-    dynamic_lighting_objects = []
     for source in sorted(Path(config["game_sources"]).glob("*.c")):
         if source.name in DYNAMIC_LIGHTING_GAME_SOURCES:
             continue
         objects.append(guest_object(source, game_cflags))
+    objects.append(guest_object(PORT_DIR / "guest" / "dynamic_lighting_disabled.c", game_cflags))
 
     # the platform layer shared with Linux, and the guest runtime
     platform_cflags = " ".join([
@@ -674,8 +674,7 @@ def generate_guest_image(n: Writer, sln: Any, config: Dict[str, Any], *, arch: G
     if relocatable:
         link_implicit.append(Path("tools/guest_relocations.py"))
     relocations = build / "halo_guest.relocs"
-    # (the OpenGL renderer's image: the dynamic lighting's hooks do nothing)
-    gl_objects = objects + [guest_object(PORT_DIR / "guest" / "dynamic_lighting_disabled.c", game_cflags)]
+    gl_objects = objects
     n.build(outputs=image, rule=f"{prefix}_guest_link", inputs=gl_objects,
             implicit_outputs=[relocations] if relocatable else None, implicit=link_implicit,
             variables={"relocations": str(relocations)} if relocatable else None)
@@ -702,7 +701,6 @@ def generate_guest_image(n: Writer, sln: Any, config: Dict[str, Any], *, arch: G
         # (its texture cache, xbox_textures_vk.c, takes the place of xbox_textures.c the same way)
         vk_image = build / "halo_guest_vk.elf"
         vk_objects = [obj for obj in objects if obj not in (gl_renderer_object, gl_textures_object, gl_post_object)]
-        vk_objects.append(guest_object(PORT_DIR / "guest" / "dynamic_lighting_disabled.c", game_cflags))
         vk_objects.append(guest_object(PORT_DIR / "guest" / "xbox_textures_vk.c", platform_cflags))
         vk_objects.append(guest_object(PORT_DIR / "guest" / "d3d8_vk.c", platform_cflags))
         # the generators for glslang (port/android/VULKAN.md, phase 4): the originals stay in both images

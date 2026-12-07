@@ -205,10 +205,6 @@ struct nv2a_pixel_shader_key
 	port/switch/guest/dk_shaders.c; padded to whole words, which the OpenGL
 	and Vulkan renderers hash the key by) */
 	unsigned char ce_meter_channels;
-	/* The dynamic lighting's model variant (XGPU_PLASMA_MODEL_*; 0 for the
-	stock shader, whose key and hash this leaves as they were). The Vulkan
-	renderer's: under deko3d only vertex shaders have the variant. */
-	unsigned char plasma_model;
 	/* MCC environment lightmap pass only; part of the compiled shader key. */
 	unsigned char mcc_bump_attenuation;
 	/* Optional model-light falloff/occlusion, only for selected point lights. */

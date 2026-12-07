@@ -346,31 +346,6 @@ static float lowpass_coefficient(float gain, float cosine)
 
 #include "xbox_adpcm.h"
 
-static int ima_expand(int nibble, int *predictor, int *index)
-{
-	int step = ima_step_table[*index];
-	int difference = step >> 3;
-
-	if (nibble & 1) difference += step >> 2;
-	if (nibble & 2) difference += step >> 1;
-	if (nibble & 4) difference += step;
-	if (nibble & 8) difference = -difference;
-	*predictor += difference;
-	if (*predictor > 32767) *predictor = 32767;
-	if (*predictor < -32768) *predictor = -32768;
-	*index += ima_index_table[nibble];
-	if (*index < 0) *index = 0;
-	if (*index > 88) *index = 88;
-	return *predictor;
-}
-
-/* Xbox ADPCM: per block, a 4-byte header per channel (first sample, step
-index), then 4-byte groups of eight nibbles, low nibble first, alternating
-between channels; 64 samples per channel. The header's sample is the block's
-first, and the nibbles code the 63 after it: the 64th nibble only pads the
-block (the maps' sounds always have 0 there), and decoding it in place of the
-header's sample put a wrong sample in every 64, a buzz at 344 Hz in 22 kHz
-sounds. */
 /* port: a buffer of at least bytes, buffer itself if it has room (*buffer_size
 its size, in and out) */
 static short *samples_buffer(short *buffer, unsigned long *buffer_size, unsigned long bytes)
@@ -390,7 +365,7 @@ static short *decode_adpcm(const unsigned char *source, unsigned long size, unsi
 	unsigned long blocks = size / block_bytes;
 	short *samples = samples_buffer(buffer, buffer_size,
 		(blocks ? blocks : 1) * XBOX_ADPCM_BLOCK_SAMPLES * channels * sizeof(short));
-	unsigned long block, channel;
+	unsigned long block;
 
 	if (!samples)
 	{
