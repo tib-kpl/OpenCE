@@ -66,18 +66,17 @@ SDL_URL = "https://github.com/libsdl-org/SDL.git"
 SDL_ANDROID_MOUSE_PATCH = Path("port/android/patches/sdl-relative-mouse.patch")
 SDL_ANDROID_MOUSE_LISTENER = "android-project/app/src/main/java/org/libsdl/app/SDLControllerManager.java"
 ANDROID_API = 28
-# The dynamic lighting's modules (docs/dynamic_lighting_port.md): the Vulkan and
-# deko3d images link them. An OpenGL image links dynamic_lighting_disabled.c in
-# their place, so that it has none of their lights, rays, textures or shaders.
+# Android keeps the stock lighting renderer: the added lighting's modules
+# (docs/dynamic_lighting_port.md) are not built, and dynamic_lighting_disabled.c
+# stands in for their hooks in every image, so that none of their lights, rays,
+# textures or shader emitters exist.
 DYNAMIC_LIGHTING_GAME_SOURCES = {
-    "ambient_emitter_lighting.c", "ammo_counter_falloff.c", "ammo_counter_lighting.c",
-    "authored_emitter_lighting.c", "covenant_emitter_lighting.c", "covenant_lighting.c", "lighting_config.c",
-    "lighting_menu.c",
-    "muzzle_lighting.c", "needler_lighting.c", "plasma_falloff.c", "plasma_lighting.c",
-    "plasma_collision.c", "plasma_collision_models.c", "plasma_collision_scene.c", "plasma_occlusion.c",
-    "rocket_lighting.c", "shield_glow.c",
+    "plasma_lighting.c", "plasma_falloff.c", "plasma_occlusion.c", "plasma_collision.c", "plasma_collision_scene.c", "plasma_collision_models.c",
+    "projectile_lighting.c", "muzzle_lighting.c",
+    "object_emitter_lighting.c", "held_weapon_lighting.c", "ammo_counter_falloff.c",
+    "authored_emitter_lighting.c", "shield_glow.c", "lighting_config.c",
 }
-DYNAMIC_LIGHTING_PLATFORM_SOURCES = {"plasma_model_shader.c"}
+DYNAMIC_LIGHTING_PLATFORM_SOURCES = {"plasma_model_shader.c", "plasma_occlusion_gl.c"}
 # the Vulkan probe's shader compiler (port/android/VULKAN.md, phase 0, step 4)
 GLSLANG_TAG = "16.6.0"
 GLSLANG_DIR = THIRD_PARTY / "glslang"
@@ -553,9 +552,8 @@ def generate_guest_image(n: Writer, sln: Any, config: Dict[str, Any], *, arch: G
     dynamic_lighting_objects = []
     for source in sorted(Path(config["game_sources"]).glob("*.c")):
         if source.name in DYNAMIC_LIGHTING_GAME_SOURCES:
-            dynamic_lighting_objects.append(guest_object(source, game_cflags))
-        else:
-            objects.append(guest_object(source, game_cflags))
+            continue
+        objects.append(guest_object(source, game_cflags))
 
     # the platform layer shared with Linux, and the guest runtime
     platform_cflags = " ".join([
@@ -566,16 +564,14 @@ def generate_guest_image(n: Writer, sln: Any, config: Dict[str, Any], *, arch: G
         f"-I{ZLIB_DIR}", "-Isource -Isource/cseries",
         f"-I{sdl_dir}/include", f"-I{gl_include}", *libc_includes, f"-idirafter {XDK_INCLUDE}",
     ])
-    guest_host_only = {"memory_watch.c"}  # replaced by guest_memory_watch.c
+    guest_excluded = {"memory_watch.c"} | DYNAMIC_LIGHTING_PLATFORM_SOURCES  # memory_watch.c: replaced by guest_memory_watch.c
     gl_renderer_object = None
     gl_textures_object = None
     gl_post_object = None
     for source in sorted((LINUX_DIR / "src").glob("*.c")):
         if source.name.startswith("posix_") or source.name in guest_excluded:
             continue
-        if source.name in DYNAMIC_LIGHTING_PLATFORM_SOURCES:
-            dynamic_lighting_objects.append(guest_object(source, platform_cflags))
-        elif source.name == "updater.c" and updater_cflags:
+        if source.name == "updater.c" and updater_cflags:
             objects.append(guest_object(source, f"{platform_cflags} {updater_cflags}"))
         else:
             objects.append(guest_object(source, platform_cflags))
@@ -706,7 +702,7 @@ def generate_guest_image(n: Writer, sln: Any, config: Dict[str, Any], *, arch: G
         # (its texture cache, xbox_textures_vk.c, takes the place of xbox_textures.c the same way)
         vk_image = build / "halo_guest_vk.elf"
         vk_objects = [obj for obj in objects if obj not in (gl_renderer_object, gl_textures_object, gl_post_object)]
-        vk_objects.extend(dynamic_lighting_objects)
+        vk_objects.append(guest_object(PORT_DIR / "guest" / "dynamic_lighting_disabled.c", game_cflags))
         vk_objects.append(guest_object(PORT_DIR / "guest" / "xbox_textures_vk.c", platform_cflags))
         vk_objects.append(guest_object(PORT_DIR / "guest" / "d3d8_vk.c", platform_cflags))
         # the generators for glslang (port/android/VULKAN.md, phase 4): the originals stay in both images
