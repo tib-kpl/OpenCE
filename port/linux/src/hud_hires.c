@@ -586,8 +586,6 @@ unsigned char *hud_hires_upscale_rgba(const unsigned char *bgra, unsigned long w
 	return pixels;
 }
 
-unsigned int hud_hires_upscale_texture(const unsigned char *bgra, unsigned long width,
-	unsigned long height, long kind, unsigned long *levels)
 /* The upscaled textures by their sheet's pixels, kept after the texture
  * that wanted one lets it go: a sheet out of sight for half a minute is
  * dropped by the texture cache (xbox_textures.c) and the game writes some

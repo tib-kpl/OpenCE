@@ -523,6 +523,7 @@ def generate_switch_build(n: Writer, sln: Any) -> None:
         # the headers of the port's own game units (port/linux/game), for the
         # game sources that call them
         f"-iquote {Path(config['game_sources'])}",
+        "-iquote source/memory/zlib",
         game_defines_and_includes(config), *libc_includes, f"-idirafter {XDK_INCLUDE}",
     ])
     objects: List[Path] = []
