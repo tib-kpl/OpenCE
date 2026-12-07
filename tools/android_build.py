@@ -33,7 +33,7 @@ from .linux_build import (EXPAT_DIR, EXPAT_SOURCES, GAME_FLAGS, KCP_DIR, LINUX_P
                           THIRD_PARTY_INCLUDES, TOML_DIR, XDK_INCLUDE, ZLIB_DEFINES, ZLIB_DIR, ZLIB_SOURCES,
                           compile_launcher, configuration_defines, game_defines_and_includes, game_sources,
                           mbedtls_sources, miniupnpc_sources, musl_math_sources, opus_cflags, opus_sources, pgo_mode,
-                          pgo_profile, profile_use_flags, updater_defines, xdk_headers)
+                          pgo_profile, profile_use_flags, quote_path, updater_defines, xdk_headers)
 from . import check_host_imports
 from .embed_assets import hud_assets_build, hud_configure_inputs
 from .linux_sysroot import download
@@ -208,7 +208,7 @@ def compiler_include(cc: str) -> str:
                                   check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError) as error:
         raise RuntimeError(f"{cc} -print-resource-dir failed ({error})") from error
-    return _quote(Path(resource) / "include")
+    return quote_path(Path(resource) / "include")
 
 
 def guest_abi_flags(arch: GuestArch, platform_defines: List[str]) -> List[str]:

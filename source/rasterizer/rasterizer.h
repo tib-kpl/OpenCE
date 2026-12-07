@@ -601,6 +601,7 @@ void rasterizer_environment_shadows_end(
 projections (rasterizer_xbox_shadows.c, render_objects.c): at most this
 many, their blurred maps' slots past the first in at most this much of the
 GPU's memory */
+#define RASTERIZER_PORT_SHADOW_SLOTS 32
 #define RASTERIZER_SHADOW_PORT_BATCH 32
 #define RASTERIZER_SHADOW_PORT_BATCH_BYTES (32UL << 20)
 struct rasterizer_shadow_port_saved
