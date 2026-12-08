@@ -8289,6 +8289,8 @@ void render_ui_widgets(
 	return;
 }
 
+void rasterizer_port_set_viewport(rectangle2d const *bounds); /* rasterizer_xbox.c */
+
 /* port: the pause screen and the settings it opens are a full 640x480 frame.
 Drawn in a pane, the other pane covers the rest. Drawn once the panes are
 done, on the whole screen, so the whole menu shows. */
