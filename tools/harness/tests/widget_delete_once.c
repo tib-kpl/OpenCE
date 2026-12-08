@@ -15,6 +15,8 @@ test_widget_delete_once.py takes the code, the widget instance and the enums
 #include "enums.inc"
 
 typedef unsigned short word;
+/* (the fork's ui_widget.c reads a tag block's address through this; here a block is its count and address) */
+#define TAG_BLOCK_ADDRESS(block) ((block).address)
 enum { MAXIMUM_NUMBER_OF_LOCAL_PLAYERS = 4, MAXIMUM_GAMEPADS = 4 };
 /* (only its identity matters: ui_widget.c numbers it after the gamepad's buttons) */
 enum { _widget_event_deleted = 33 };

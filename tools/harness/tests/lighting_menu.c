@@ -47,6 +47,10 @@ static boolean profile_setting_boolean(short f) { return FALSE; }
 static boolean config_default(const char *n,char *t,unsigned int size) { snprintf(t,size,"%s",!strcmp(n,"display.modern_shadows")?"off":"false");return TRUE; }
 static boolean config_text(const char *n,char *t,unsigned int size) { snprintf(t,size,"%s",!strcmp(n,"display.modern_shadows")?shadow_mode:config_boolean(n)?"true":"false");return TRUE; }
 static void platform_log(const char *format,...) {}
+/* (ours: the profile's own settings, or config.toml's) */
+static char const *settings_profile_folder(void) { return NULL; }
+static boolean config_profile_text(const char *folder,const char *n,char *t,unsigned int size) { return config_text(n,t,size); }
+static boolean config_profile_write(const char *folder,const char *n,const char *v) { return config_write(n,v); }
 static int player_link_needed_master(void) { return -1; }
 static int player_link_begin(int master) { return 0; }
 static void player_link_unlink(void) {}

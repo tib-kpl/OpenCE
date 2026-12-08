@@ -985,7 +985,7 @@ int main(int argc, char **argv)
 						"%lu channels block %lu ch %lu: padding nibble 63 is nonzero", channels, block, n);
 				}
 			}
-			decoded = decode_adpcm(encoded, 3 * 36 * channels, channels, &frames);
+			decoded = decode_adpcm(encoded, 3 * 36 * channels, channels, &frames, NULL, &decode_capacity);
 			CHECK(decoded && frames == 192, "%lu channels round-trip frames: %lu", channels, frames);
 			for (block = 0; block < 3; block++)
 			{
