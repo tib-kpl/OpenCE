@@ -142,7 +142,6 @@ static boolean director_inhibited_facing(short player) { return FALSE; }
 static void player_control_get_facing_direction(short player, real_vector3d *forward) { }
 static void observer_up_from_forward(real_vector3d const *forward, real_vector3d *up) { }
 
-void plasma_lighting_frame_end(void) {}
 #include "under_test.inc"
 
 static void place(long index, short type, real x, real z)
