@@ -2811,7 +2811,7 @@ static char *gl_vertex_shader(const struct vertex_shader_object *program, unsign
 #ifdef HALO_GLES
 	xgpu_capabilities.shading_language = "310 es";
 #endif
-	text = nv2a_vertex_shader_to_glsl(program->instructions, program->instruction_count, mask, NULL);
+	text = nv2a_vertex_shader_to_glsl(program->instructions, program->instruction_count, mask, NULL, FALSE);
 #ifdef HALO_GLES
 	xgpu_capabilities.shading_language = saved;
 #endif

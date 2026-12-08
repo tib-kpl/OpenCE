@@ -36,6 +36,10 @@ clip-space position again.
 #include "xgpu.h"
 #include "vk_shaders.h"
 #include "plasma_model_shader.h"
+/* the Vulkan renderer's model variant is never selected (Android links the stock-lighting hooks: its plasma_model_lighting_mask
+is 0), but its shader generators still name the fork's earlier emitters: these keep them compiling */
+#define plasma_model_emit_pixel(text, plasma) ((void)(plasma))
+#define plasma_model_emit_visibility(text, plasma) ((void)(plasma))
 
 #include <stdlib.h>
 

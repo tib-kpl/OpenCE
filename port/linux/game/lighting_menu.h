@@ -6,4 +6,7 @@
 int lighting_menu_text(const char *name, char *text, unsigned int size, int defaults);
 int lighting_menu_write(const char *name, const char *value);
 
+/* whether this build has the added lighting (the Android image's stock renderer has not) */
+int lighting_menu_available(void);
+
 #endif

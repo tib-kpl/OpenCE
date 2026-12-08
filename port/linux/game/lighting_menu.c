@@ -55,3 +55,12 @@ int lighting_menu_write(const char *name, const char *value)
 			return 0;
 	return 1;
 }
+
+int lighting_menu_available(void)
+{
+#ifdef HALO_ANDROID
+	return 0;
+#else
+	return 1;
+#endif
+}

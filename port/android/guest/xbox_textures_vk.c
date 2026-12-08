@@ -1742,7 +1742,7 @@ void android_ce_texture_gpu_forget(const void *resource)
 
 /* port: MCC maps' textures are uploaded by the OpenGL renderer only; the Vulkan
 one refuses them, so an MCC bitmap has no texture here */
-BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target, struct xgpu_texture_description const *description,
+BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target, struct xgpu_texture_description *description,
 	void const *pixels, unsigned long bytes, D3DCOLOR const *palette)
 {
 	(void)texture; (void)target; (void)description; (void)pixels; (void)bytes; (void)palette;
