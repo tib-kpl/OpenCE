@@ -117,10 +117,11 @@ static uint32_t custom_edition_texels_swizzle(unsigned long address) { return 0;
         names = ('texture_size_supported', 'android_ce_texture_gpu_forget')
     else:
         code += gpu[gpu.index('struct texture_entry\n'):gpu.index('/* (every bit of the three mixed')]
-        names = ('bucket_index', 'palette_hash', 'android_ce_texture_gpu_forget', 'texture_entry_pixels_valid')
+        names = ('bucket_index', 'android_ce_texture_gpu_forget', 'texture_entry_pixels_valid')
     for name in names:
         code += function(gpu, name) + '\n'
-    code += recent_palettes(gpu)
+    if renderer != 'vk':  # (the Vulkan file keeps its own palette hash)
+        code += recent_palettes(gpu)
     code += r'''
 static GLuint texture_entry_result(struct texture_entry *e,GLenum *t,struct xgpu_texture_description *d) {
  *t=e->target;*d=e->description;return e->texture;

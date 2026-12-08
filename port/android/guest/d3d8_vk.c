@@ -4567,3 +4567,8 @@ long halo_shadow_map_slots(unsigned long bytes) { (void)bytes; return 0; }
 int halo_shadow_map_reuse(void) { return 0; }
 unsigned long halo_shadow_map_slots_freed(void) { return 0; }
 void render_prepare_end(void) { }
+
+/* port: the OpenGL renderer's shader program cache and prepare pass; the Vulkan renderer has neither */
+void program_cache_map_loaded(const char *map_name) { (void)map_name; }
+void program_cache_map_unloaded(void) { }
+void render_prepare_map(char const *name) { (void)name; }
