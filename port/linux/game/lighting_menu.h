@@ -8,5 +8,8 @@ int lighting_menu_write(const char *name, const char *value);
 
 /* whether this build has the added lighting (the Android image's stock renderer has not) */
 int lighting_menu_available(void);
+/* the earlier lighting's per-session force-off switches: none exist now */
+int lighting_force_off(const char *name, int off);
+int lighting_forced_off(const char *name);
 
 #endif

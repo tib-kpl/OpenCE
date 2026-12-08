@@ -1749,3 +1749,6 @@ BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target, struct xgpu_texture_
 	return FALSE;
 }
 #endif
+
+/* port: nothing here keeps proofs of texture lookups on queued draws */
+void xgpu_texture_lookups_changed(void) { }

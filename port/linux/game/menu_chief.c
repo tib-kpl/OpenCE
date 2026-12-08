@@ -41,7 +41,7 @@ stands for that long in turn, until they are used again.
 #include "render/render_cameras_internal.h"
 #include "cache/cache_files.h"
 #include "input/input.h"
-#include "memory/zlib/zlib.h"
+#include "../../third_party/zlib/zlib_prefixed.h"
 #include "tag_schema.h"
 #include "menu_chief.h"
 #include "halo_overlay_menu.h"

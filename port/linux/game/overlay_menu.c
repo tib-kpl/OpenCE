@@ -1132,7 +1132,7 @@ static struct overlay_folder *overlay_build_folder(
 	{
 		struct overlay_entry *entry = &source->entries[index];
 
-		if (entry->source == &overlay_lighting && !lighting_menu_available())
+		if (entry->source == &overlay_lighting)
 			continue;
 		if (entry->type == _overlay_entry_folder && entry->source && depth + 1 < MAXIMUM_OVERLAY_DEPTH)
 		{

@@ -632,8 +632,6 @@ def generate_linux_build(n: Writer, sln: Any) -> None:
             # the headers of the port's own game units (port/linux/game), for
             # the game sources that call them
             f"-iquote {Path(config['game_sources'])}",
-            # (network_replay.c deflates with the game's own zlib)
-            "-iquote source/memory/zlib",
             game_defines_and_includes(config),
             sdk_flags,
         ])

@@ -130,7 +130,7 @@ the way put back (playback_seek_chase); back, once it is let go.
 #include <stdlib.h>
 #include <string.h>
 
-#include "zlib.h" /* source/memory/zlib */
+#include "../../third_party/zlib/zlib_prefixed.h"
 
 /* the replay's records, kept in the host's memory (port/android/host/host_replay.c;
 port/android/guest/runtime/guest_host.h) */

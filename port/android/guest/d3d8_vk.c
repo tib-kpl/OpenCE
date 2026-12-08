@@ -4556,3 +4556,15 @@ HRESULT WINAPI D3DDevice_PersistDisplay(void)
 {
 	return S_OK;
 }
+
+
+/* port: the shadow maps of the objects (rasterizer_xbox_shadows.c, render_objects.c) are the Xbox's here: one 128-texel
+map at a time, no sizing for the object, no slots to reuse and no blur of the renderer's own (the OpenGL renderer has them) */
+long halo_shadow_map_scale(void) { return 1; }
+void halo_shadow_map_size(float diameter) { (void)diameter; }
+int halo_shadow_map_blur(const void *source, const void *destination) { (void)source; (void)destination; return 0; }
+void halo_shadow_map_select(long scale, long slot, const void *slotted) { (void)scale; (void)slot; (void)slotted; }
+long halo_shadow_map_slots(unsigned long bytes) { (void)bytes; return 0; }
+int halo_shadow_map_reuse(void) { return 0; }
+unsigned long halo_shadow_map_slots_freed(void) { return 0; }
+void render_prepare_end(void) { }

@@ -211,7 +211,6 @@ def generate_web_build(n: Writer, sln: Any) -> None:
         f"-I{LINUX_DIR}/include",
         # the headers of the port's own game units (port/linux/game)
         f"-iquote {Path(config['game_sources'])}",
-        "-iquote source/memory/zlib",
         game_defines_and_includes(config), f"-idirafter {XDK_INCLUDE}",
     ])
     for source in game_sources(config):

@@ -56,6 +56,18 @@ int lighting_menu_write(const char *name, const char *value)
 	return 1;
 }
 
+int lighting_force_off(const char *name, int off)
+{
+	(void)name; (void)off;
+	return 0;
+}
+
+int lighting_forced_off(const char *name)
+{
+	(void)name;
+	return 0;
+}
+
 int lighting_menu_available(void)
 {
 #ifdef HALO_ANDROID

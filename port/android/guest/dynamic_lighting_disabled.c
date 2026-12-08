@@ -6,6 +6,7 @@
 #include "real_math.h"
 #include "plasma_lighting.h"
 #include "plasma_model_shader.h"
+#include "plasma_occlusion.h"
 #include "projectile_lighting.h"
 #include "muzzle_lighting.h"
 #include "object_emitter_lighting.h"
@@ -98,3 +99,8 @@ boolean shield_glow_selected(long rasterizer) { return FALSE; }
 float shield_glow_radius(long light, float radius) { return radius; }
 
 int object_emitter_lighting_vehicle_occlusion(long light) { (void)light; return 0; }
+
+/* the Vulkan renderer's model-variant generators name these: never reached, the variant is never selected */
+void plasma_model_emit_vertex(struct xgpu_text *text, const unsigned long *instruction, unsigned long index,
+	const struct nv2a_vertex_lighting *lighting) { (void)text; (void)instruction; (void)index; (void)lighting; }
+void *plasma_occlusion_model_texture(int slot, float transform[4]) { (void)slot; (void)transform; return NULL; }
