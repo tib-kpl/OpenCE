@@ -132,7 +132,7 @@ public class HaloActivity extends SDLActivity implements InputManager.InputDevic
     private static final long REPLAY_MAXIMUM_SIZE = 256L * 1024 * 1024;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable hideSystemBars = this::hideSystemUi;
+    private final Runnable hideSystemBarsTask = this::hideSystemBars;
     /** a line into the game's log: logcat and halo.log (host_main.c) */
     private static native void nativeLog(String line);
 
@@ -1346,10 +1346,10 @@ public class HaloActivity extends SDLActivity implements InputManager.InputDevic
      * shows them.
      */
     private void hideSystemUiSoon() {
-        handler.removeCallbacks(hideSystemBars);
-        handler.post(hideSystemBars);
-        handler.postDelayed(hideSystemBars, 400);
-        handler.postDelayed(hideSystemBars, 1500);
+        handler.removeCallbacks(hideSystemBarsTask);
+        handler.post(hideSystemBarsTask);
+        handler.postDelayed(hideSystemBarsTask, 400);
+        handler.postDelayed(hideSystemBarsTask, 1500);
     }
 
     @Override
@@ -1379,6 +1379,8 @@ public class HaloActivity extends SDLActivity implements InputManager.InputDevic
             else
                 touchControls.stopDeviceInput();
         }
+        if (hasFocus)
+            hideSystemBars();
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus)
             hideSystemUiSoon();
@@ -1396,7 +1398,7 @@ public class HaloActivity extends SDLActivity implements InputManager.InputDevic
         if (androidSettings != null) androidSettings.dispose();
         if (settingsShortcut != null) settingsShortcut.reset();
         if (settingsInput != null) settingsInput.unregisterInputDeviceListener(this);
-        handler.removeCallbacks(hideSystemBars);
+        handler.removeCallbacks(hideSystemBarsTask);
         if (touchControls != null)
             touchControls.stopDeviceInput();
         if (multicastLock != null && multicastLock.isHeld())
@@ -1471,44 +1473,35 @@ public class HaloActivity extends SDLActivity implements InputManager.InputDevic
     }
 
     /**
-     * Keeps the status and navigation bars out of the way. The manifest's
-     * fullscreen theme does this on older releases, but Android 15 and later
-     * draw apps edge to edge regardless, so the bars have to be asked away.
-     * Swiping brings them back transiently and they leave again on their own.
-     *
-     * The two ways of asking are split, because {@code WindowInsetsController}
-     * arrived in Android 11: on 9 and 10 the call is a hidden one, which the
-     * system refuses (and logs), and it is not the older call that hides the
-     * bars there.
+     * SDL changes the cutout mode on the window's existing LayoutParams.
+     * Calling setAttributes() notifies the window manager of the change so
+     * the game can fill the status bar area on devices such as the AYN Thor.
      */
+    @SuppressWarnings("deprecation") // the flags, for ROMs that ignore WindowInsetsController
     private void hideSystemBars() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
-            hideSystemBarsWithInsets();
-        else
-            hideSystemBarsLegacy();
-    }
-
-    /** Android 11 and later */
-    @TargetApi(Build.VERSION_CODES.R)
-    private void hideSystemBarsWithInsets() {
-        WindowInsetsController controller = getWindow().getInsetsController();
-
-        if (controller == null) {
-            hideSystemBarsLegacy();
-            return;
+        WindowManager.LayoutParams attributes = getWindow().getAttributes();
+        int cutout = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        if (attributes.layoutInDisplayCutoutMode != cutout) {
+            attributes.layoutInDisplayCutoutMode = cutout;
+            getWindow().setAttributes(attributes);
         }
-        controller.hide(WindowInsets.Type.systemBars());
-        controller.setSystemBarsBehavior(
-                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-    }
-
-    /** Android 9 and 10, and anywhere the above has no controller */
-    private void hideSystemBarsLegacy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsets.Type.systemBars());
+            }
+        }
         getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN |
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                View.SYSTEM_UI_FLAG_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
 
     /**

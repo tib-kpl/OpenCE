@@ -1160,7 +1160,7 @@ INT WSAAPI XNetCreateKey(XNKID *key_identifier, XNKEY *key)
 
 INT WSAAPI XNetRegisterKey(const XNKID *key_identifier, const XNKEY *key)
 {
-	(void)key_identifier;
+	p2p_discord_set_session(key_identifier);
 	(void)key;
 	return 0;
 }
@@ -1168,6 +1168,7 @@ INT WSAAPI XNetRegisterKey(const XNKID *key_identifier, const XNKEY *key)
 INT WSAAPI XNetUnregisterKey(const XNKID *key_identifier)
 {
 	(void)key_identifier;
+	p2p_discord_set_session(NULL);
 	return 0;
 }
 
