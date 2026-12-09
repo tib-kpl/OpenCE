@@ -12,6 +12,7 @@ static int warnings, loads;
 #define error(...) ((void)0)
 #define _error_log 0
 static boolean network_game_distributed_client(void) { return client; }
+static boolean network_replay_playing(void) { return FALSE; }
 static boolean game_time_reset_speed(void) { return FALSE; }
 static boolean cheats_network_client_rasterizer_enforce(void) { return FALSE; }
 #include "cheats.inc"
