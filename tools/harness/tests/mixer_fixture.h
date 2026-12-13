@@ -8,6 +8,7 @@
 
 #include <math.h>
 #include <pthread.h>
+#include <sched.h>
 #ifdef _WIN32
 #include <io.h>
 #include <fcntl.h>

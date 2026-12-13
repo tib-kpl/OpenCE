@@ -46,6 +46,9 @@ class LoadingChantTests(unittest.TestCase):
                    "-Wno-unused-variable", str(path), "-o", str(cls.binary)]
         if sys.platform == "win32":
             command[1:1] = ["--target=i686-pc-windows-msvc", "-fuse-ld=lld"]
+            # (sched_yield: the POSIX shim, as the mixer tests have it)
+            command += ["-I", str(ROOT / "port/windows/include/posix"), str(ROOT / "port/windows/src/win32_posix.c"),
+                        "-lwinmm"]
         else:
             command[1:1] = ["-m32"]
             command += ["-lm"]
