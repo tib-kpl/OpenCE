@@ -136,7 +136,7 @@ static int __cdecl compare_rendered_particles(
 
 /* port: the visible particles in compare_rendered_particles' order, by a
 radix sort on the same key (definition, cluster, attached to the
-first-person weapon) a byte at a time, each pass skipped when every particle
+sprite flags) a byte at a time, each pass skipped when every particle
 has the same byte: qsort's (musl's smoothsort, swapping the records by
 memcpy) was a third of the particles' drawing in a 64-player match. It is
 stable, so a group's particles keep the order they were listed in, which
@@ -151,7 +151,7 @@ static void rendered_particles_sort(
 	long index;
 	short pass;
 
-	/* (least significant first: the flag, the cluster's two bytes, the
+	/* (least significant first: the flags, the cluster's two bytes, the
 	definition's two; the signed values offset so that they sort as numbers) */
 	for (pass = 0; pass < 5; pass++)
 	{
@@ -163,7 +163,7 @@ static void rendered_particles_sort(
 		for (index = 0; index < count; index++)
 		{
 			struct rendered_particle_datum const *particle = &from[index];
-			unsigned long key = pass == 0 ? (unsigned long)(particle->attached_to_first_person_weapon != 0) :
+			unsigned long key = pass == 0 ? (unsigned long)particle->sprite_flags :
 				pass < 3 ? (unsigned long)(word)(particle->cluster_index ^ 0x8000) >> (8 * (pass - 1)) :
 				(unsigned long)(word)(particle->definition_index ^ 0x8000) >> (8 * (pass - 3));
 
@@ -186,7 +186,7 @@ static void rendered_particles_sort(
 		for (index = 0; index < count; index++)
 		{
 			struct rendered_particle_datum const *particle = &from[index];
-			unsigned long key = pass == 0 ? (unsigned long)(particle->attached_to_first_person_weapon != 0) :
+			unsigned long key = pass == 0 ? (unsigned long)particle->sprite_flags :
 				pass < 3 ? (unsigned long)(word)(particle->cluster_index ^ 0x8000) >> (8 * (pass - 1)) :
 				(unsigned long)(word)(particle->definition_index ^ 0x8000) >> (8 * (pass - 3));
 
