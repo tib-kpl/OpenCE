@@ -770,8 +770,6 @@ static boolean game_state_read_header_uncached(
 				csprintf(temporary,
 					"couldn't read header from persistent storage (#%d)",
 					GetLastError()));
-			if (!directory)
-				delete_persistent_storage();
 		}
 		else
 		{
