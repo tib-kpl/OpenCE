@@ -47,7 +47,7 @@ class LoadingChantTests(unittest.TestCase):
         if sys.platform == "win32":
             command[1:1] = ["--target=i686-pc-windows-msvc", "-fuse-ld=lld"]
             # (sched_yield: the POSIX shim, as the mixer tests have it)
-            command += ["-I", str(ROOT / "port/windows/include/posix"), str(ROOT / "port/windows/src/win32_posix.c"),
+            command += ["-D_CRT_SECURE_NO_WARNINGS", "-I", str(ROOT / "port/windows/include/posix"), str(ROOT / "port/windows/src/win32_posix.c"),
                         "-lwinmm"]
         else:
             command[1:1] = ["-m32"]
