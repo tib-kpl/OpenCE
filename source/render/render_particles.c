@@ -135,7 +135,7 @@ static int __cdecl compare_rendered_particles(
 }
 
 /* port: the visible particles in compare_rendered_particles' order, by a
-radix sort on the same key (definition, cluster, attached to the
+radix sort on the same key (definition, cluster, the
 sprite flags) a byte at a time, each pass skipped when every particle
 has the same byte: qsort's (musl's smoothsort, swapping the records by
 memcpy) was a third of the particles' drawing in a 64-player match. It is

@@ -845,20 +845,6 @@ static void custom_edition_map_add(
 			return;
 		}
 	}
-	{
-		campaign = FALSE;
-	}
-	else
-	{
-		if (!halo_custom_edition_tag_cache())
-			return;
-		/* campaign maps go to co-op; anything that isn't multiplayer either is skipped */
-		campaign = custom_edition_cache_campaign(name);
-		if (!campaign && !custom_edition_cache_multiplayer(name))
-		{
-			return;
-		}
-	}
 	if (campaign)
 	{
 		if (globals->campaign_count == MAXIMUM_CUSTOM_EDITION_CAMPAIGNS || csstrlen(name) > MAXIMUM_MAP_NAME_LENGTH)
