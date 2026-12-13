@@ -74,6 +74,17 @@ def release_notes(changes):
             "Debug builds stop at the first failed assertion and log it.\n")
 
 
+def fork_main():
+    sha = os.environ["GITHUB_SHA"]
+    latest = json.loads(subprocess.check_output(["gh", "api", "repos/OpenCommunityEdition/OpenCE/releases/latest"]))
+    version = pr_version(latest["name"])
+    subject = subprocess.check_output(["git", "log", "-1", "--format=%s", sha], text=True).strip()
+    Path("notes.md").write_text(release_notes(subject or "Fork build."), encoding="utf-8")
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        print(f"version={version}", file=output)
+    print(f"OpenCE {version} (fork build)")
+
+
 def main():
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     kind = os.environ["GITHUB_EVENT_NAME"]
@@ -86,7 +97,12 @@ def main():
             pr = event["pull_request"]
         else:
             sha = os.environ["GITHUB_SHA"]
-            pr = merged_pr(github(f"commits/{sha}/pulls"), sha)
+            try:
+                pr = merged_pr(github(f"commits/{sha}/pulls"), sha)
+            except ValueError:
+                # port: a fork's push to main has no release PR, so it is stamped with the version of the
+                # upstream project's latest release, and its changelog is the commit's subject
+                return fork_main()
         version = pr_version(pr["title"])
         body = pr["body"]
     check_version(version, github("releases?per_page=100"))
