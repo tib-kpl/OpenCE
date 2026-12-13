@@ -1392,6 +1392,17 @@ unsigned char halo_screen_fast_blur(void)
 	return (unsigned char)on;
 }
 
+/* upstream's screen bloom (d3d8_gl.c's xgpu_post_bloom): not in this renderer yet, the game draws as it did without it */
+int halo_screen_bloom_active(void)
+{
+	return 0;
+}
+
+void halo_screen_bloom(short x0, short y0, short x1, short y1)
+{
+	(void)x0; (void)y0; (void)x1; (void)y1;
+}
+
 /* display.anti_aliasing's FXAA over a window's 3D view (render.c calls this before the HUD and menus are drawn over it):
 the rectangle in the game's units, of the back buffer, which the host passes over in place (host_vk_post.c) */
 void halo_screen_anti_alias(short x0, short y0, short x1, short y1)

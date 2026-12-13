@@ -443,6 +443,17 @@ long halo_shadow_map_scale(void)
 	return 1;
 }
 
+/* upstream's screen bloom (d3d8_gl.c's xgpu_post_bloom): not in this renderer yet, the game draws as it did without it */
+int halo_screen_bloom_active(void)
+{
+	return 0;
+}
+
+void halo_screen_bloom(short x0, short y0, short x1, short y1)
+{
+	(void)x0; (void)y0; (void)x1; (void)y1;
+}
+
 void halo_screen_anti_alias(short x0, short y0, short x1, short y1)
 {
 	(void)x0; (void)y0; (void)x1; (void)y1;

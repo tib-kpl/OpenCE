@@ -82,7 +82,7 @@ CHECK_FAILED = 1  # a case's exit status when a CHECK fails (harness.h)
 
 
 @functools.lru_cache(maxsize=None)
-def build(test, generated, flags=(), sources=()):
+def build(test, generated, sources=(), flags=()):
     """tests/<test>.c compiled with the generated includes ((name, text), ...) for the game's 32-bit ABI; flags are more
     of the compiler's (SSE_MATH: the floats of every target the lighting runs on, where the 32-bit default keeps excess
     precision in x87 registers and an exact comparison two floats means little); sources are more of the files to
