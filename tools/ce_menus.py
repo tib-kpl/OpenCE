@@ -100,6 +100,12 @@ CHILD_OFFSETS = {
     **{("ui\\shell\\main_menu\\main_menu_select_list", f"ui\\shell\\main_menu\\main_menu_item_{item}"):
        port_settings.main_menu_item_place(item)
        for item in ("load_camp", "multiplayer", "profile", "settings", "quit_game")},
+    # Vehicle Options' eleven rows fit above the help and button bar.
+    **{(f"ui\\shell\\{port_settings.VEHICLE_EDIT}\\vehicle_options_menu".replace("/", "\\"),
+        f"ui\\shell\\{port_settings.VEHICLE_EDIT}\\op_{row}".replace("/", "\\")): (54, y)
+       for row, y in port_settings.VEHICLE_OPTION_ROW_Y.items()},
+    ("ui\\shell\\main_menu\\main_menu_select_list", "ui\\shell\\main_menu\\main_menu_item_quit_game"):
+        port_settings.QUIT_ITEM_PLACE,
     ("ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_select_list",
      "ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_gametypes_item"): (0, 358),
     ("ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_select_screen",

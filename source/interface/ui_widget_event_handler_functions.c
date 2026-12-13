@@ -5854,6 +5854,7 @@ if (custom_edition_menu_widget(widget) && definition->child_count != 1)
 			return FALSE;
 		}
 	}
+	forge_sidecar_clear_selection(); /* port: this menu also replaces the local map selection */
 	main_set_multiplayer_map_name(map_name);
 	game_engine_override_map_name(map_name);
 	{
@@ -6121,6 +6122,8 @@ boolean ui_widget_port_multiplayer_map_choose(
 			return FALSE;
 		}
 	}
+	/* port: a new selection replaces the previous Forge variant, even on the same base */
+	forge_sidecar_clear_selection();
 	main_set_multiplayer_map_name(map_name);
 	game_engine_override_map_name(map_name);
 	if (server)

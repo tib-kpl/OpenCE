@@ -220,6 +220,10 @@ SCREENS = {
              "desktop android web"),
             ("MODEL DETAIL:", "display.model_detail", [("STOCK", "stock"), ("NATIVE", "native"), ("HIGHEST", "highest")],
              "Stock picks models' detail by the Xbox's 480 lines;\nnative by this display's; highest, always the best.", None),
+            # (the camera's far clip distance, in world units: port/linux/game/draw_distance.c)
+            ("DRAW DISTANCE:", "display.draw_distance",
+             [("DEFAULT", "1024"), ("MEDIUM", "2048"), ("HIGH", "4096")],
+             "How far the level is drawn, in world units:\nDefault 1024 as stock, Medium 2048, High 4096.", None),
             ("SHIELD GLOW:", "display.shield_glow", ON_OFF,
              "Shields light their surroundings as they flare.\nOnline: the host's choice.", None),
             # (Dynamic Lighting's first row: STOCK turns every added light off
@@ -545,24 +549,21 @@ _video = SCREENS["video_settings"]
 _graphics = {"display.widescreen_loading", "display.show_fps", "display.high_res_hud",
              "display.high_res_text", "display.anti_aliasing",
              "display.anisotropic_filtering", "display.per_pixel_lighting",
-             "display.model_detail"}
+             "display.model_detail", "display.draw_distance"}
 # (the visual modifiers: a screen of their own, Extra Effects)
-_shield_lighting = {"display.shield_glow", "display.shield_glow_intensity"}
-_shield_rows = [row for row in _video["rows"] if row[1] == "display.shield_glow"]
-_intensity_rows = [row for row in _video["rows"] if row[1] == "display.shield_glow_intensity"]
-_extra_effects = {"display.overshield_effect", "display.hdr", "display.hdr_output", "display.hdr_tone_mapping",
-                  "display.hdr_paper_white", "display.hdr_peak_brightness"}
-# (each platform's rows packed: the Switch has none of the renderer's rows
-# between the text and the model detail, which left it gaps; the two
-# anti-aliasing rows land in the same place, each its platforms' next)
+_extra_effects = {"display.shield_glow", "display.shield_glow_intensity",
+                  "display.overshield_effect", "display.hdr", "display.hdr_output", "display.hdr_tone_mapping", "display.hdr_paper_white",
+                  "display.hdr_peak_brightness"}
+# (eleven places on the desktop: a 25px step, as Video Setup's, puts the last
+# at 323, clear of the help at 358; at 28 it would be in the help)
 SCREENS["video_settings/graphics"] = {
-    "screen": "graphics_settings_screen", "header": _video["header"], "spacing": 28,
+    "screen": "graphics_settings_screen", "header": _video["header"], "spacing": 25,
     "platform_places": True, "help_top": 358, "help_height": 54,
     "same_place": ["anti_aliasing_android"],
     "rows": [row for row in _video["rows"] if row[1] in _graphics],
     "categories": [
         ("DYNAMIC LIGHTING:", "video_settings/dynamic_lighting",
-         "Added light from projectiles, weapons and\nenergy shields. Added lights default to off.", "desktop web"),
+         "Bloom and light from weapons, projectiles\nand shields."),
         ("SHADOWS:", "video_settings/shadows", "Choose the shadow system and shadow map size."),
     ],
 }
@@ -592,9 +593,10 @@ SCREENS["video_settings/hdr_calibration"] = {
          "How bright white is (the menus, the HUD, the\ngrey bars), in nits. Choose what looks right.", None),
     ],
 }
-_video["rows"] = [row for row in _video["rows"] if row[1] not in _graphics | _extra_effects | _shield_lighting]
+_video["rows"] = [row for row in _video["rows"] if row[1] not in _graphics | _extra_effects]
 _video["categories"] = [
-    ("GRAPHICS:", "video_settings/graphics", "The HUD, model detail, anti-aliasing,\ndynamic lighting and shadows."),
+    ("GRAPHICS:", "video_settings/graphics",
+     "The HUD, model detail, draw distance,\nanti-aliasing, dynamic lighting and shadows."),
     ("FOV AND VIEWMODELS:", "video_settings/fov_viewmodels",
      "The field of view, the reticle and the\nfirst-person weapon."),
     ("PERFORMANCE:", "video_settings/performance",
@@ -603,15 +605,17 @@ _video["categories"] = [
      "Visual modifiers the stock game does not\nhave, such as HDR and overshields.", "desktop android web"),
 ]
 SCREENS["video_settings/shadows"] = {
-    "screen": "shadow_settings_screen", "header": _video["header"], "title": "SHADOWS", "spacing": 30,
-    "inputs": ["port shadow rows"], "help_font": "ui\\small_ui",
+    "screen": "shadow_settings_screen", "header": _video["header"], "title": "SHADOWS", "spacing": 29,
+    "inputs": ["port shadow rows"], "help_font": "ui\\small_ui", "help_top": 368, "help_height": 42,
     "rows": [
         ("SHADOW MODE:", "display.modern_shadows",
          [("CLASSIC", "off"), ("MODERN HARD", "hard"), ("MODERN SOFT", "soft")],
          "Choose Classic, Hard or Soft shadows.\nApplies on next map load.", "desktop"),
         ("SHADOW RESOLUTION:", "display.shadow_resolution",
-         [(str(size), str(size)) for size in (128, 256, 512, 1024, 2048, 4096)],
+         [(str(size), str(size)) for size in (128, 256, 512, 1024, 2048)],
          "Shadow map size. For Modern shadows, use 2048 on\nmid-range or faster GPUs and 1024 on lower-end GPUs.", None),
+        ("SOFT SHADOW FILTER:", "display.soft_shadow_filter", [("FAST", "fast"), ("PCSS", "pcss")],
+         "Fast uses fewer samples. PCSS gives wider, softer\nshadow edges. Applies on next map load.", "desktop"),
         ("SUN SHADOWS:", "display.environment_sun", ON_OFF,
          "Use the outdoor sky light to cast shadows\nwith the selected Modern shadow mode.", "desktop"),
         ("DISTANT SUN SHADOWS:", "display.environment_distant_sun", ON_OFF,
@@ -632,8 +636,8 @@ SCREENS["video_settings/shadows"] = {
     ],
 }
 SCREENS["video_settings/dynamic_lighting"] = {
-    "screen": "dynamic_lighting_settings_screen", "header": _video["header"], "spacing": 26,
-    "help_top": 370, "help_height": 40,
+    "screen": "dynamic_lighting_settings_screen", "header": _video["header"], "spacing": 28,
+    "help_top": 360, "help_height": 46,
     "rows": [
         ("PROJECTILE LIGHTS:", "display.plasma_lighting", ON_OFF,
          "Plasma, grenades, rockets and flame streams cast\nsoft light on nearby surfaces and models.", None),
@@ -659,9 +663,11 @@ SCREENS["video_settings/performance"] = {
          "1.7 GHz is the fastest Nintendo's games use.\n1 GHz and stock run cooler, and the battery lasts.", None),
     ],
 }
-# Android builds omit this renderer. Keep both the entry and its controls
-# unavailable; existing configuration values cannot activate its inert hooks.
+# Android can apply screen bloom but omits the extra light emitters.
 SCREENS["video_settings/dynamic_lighting"]["rows"] = [
+    ("BLOOM:", "display.bloom", [("OFF", "off"), ("DEFAULT", "default"), ("STRONG", "strong"), ("STRONGER", "stronger")],
+     "Default is the recommended choice for Bloom\nin SDR and HDR.", None),
+] + [
     (*row[:4], row[4] or "desktop web") for row in SCREENS["video_settings/dynamic_lighting"]["rows"]
 ]
 SCREENS["video_settings/fov_viewmodels"] = {
@@ -1527,7 +1533,15 @@ PLAYER_OPTIONS_ROWS = ['number_of_lives', 'maximum_health', 'shields', 'respawn_
 # GUN TURRETS and CUSTOM (menu_functions.c's VEHICLE_PRESET_PC), and its help
 # among the sets' (its rows' values' in turn: gametype_option_help)
 VEHICLE_EDIT = "main_menu/settings_select/multiplayer_setup/vehicle_options_edit"
+VEHICLE_OPTION_ROW_Y = {row: 73 + 25 * index for index, row in enumerate((
+    "vehicles_respawn", "vehicle_riding", "enemy_vehicle_entry", "team", "vehicle_presets",
+    "warthog", "ghost", "scorpion", "rwarthog", "banshee", "cgturret",
+))}
 VEHICLE_RIDING_HELP = "Players standing on a vehicle are carried by it.\\nOff: as the original game, riders slide off."
+ENEMY_VEHICLE_ENTRY_HELP = [
+    "Enter empty seats in vehicles occupied by\\nopponents.",
+    "You cannot board a vehicle occupied by an\\nopponent.",
+]
 AIM_ASSIST_HELP = [
     "Players keep their current mouse aim assist setting.",
     "Disable mouse aim assist for mouse/keyboard players.\\nController and touch aim assist are unchanged.",
@@ -1601,10 +1615,10 @@ STRING_INSERTS = {
     f"{TEAMPLAY_EDIT}/cap_teamplay_options": [(10, [text for *_, helps in TEAMPLAY_EXTRA_ROWS for text in helps])],
     f"{SLAYER_EDIT}/var_kills_to_win": [(5, ["75", "100", "150", "200", "250", "500"])],
     f"{VEHICLE_EDIT}/var_vehicle_set": [(8, ["PC"])],
-    f"{VEHICLE_EDIT}/vehicle_options_labels": [(9, ["VEHICLE RIDING:"])],
+    f"{VEHICLE_EDIT}/vehicle_options_labels": [(9, ["VEHICLE RIDING:", "ENEMY VEHICLE ENTRY:"])],
     f"{VEHICLE_EDIT}/cap_vehicle_options": [(17, [
         "Every vehicle the map places will spawn, as in\\nHalo PC.",
-    ]), (7, [VEHICLE_RIDING_HELP] * 2)],
+    ]), (7, [VEHICLE_RIDING_HELP] * 2 + ENEMY_VEHICLE_ENTRY_HELP)],
     f"{SLAYER_EDIT}/cap_slayer": [(11, [
         "Seventy-five kills to win. Settle in for a long\\nfight.",
         "A hundred kills to win. Made for big games.",
@@ -1777,7 +1791,9 @@ WIDGET_PATCHES = {
        for index in range(11)},
     f"{VEHICLE_EDIT}/vehicle_options_menu": {"insert_before": {
         f"{VEHICLE_EDIT}/op_team": [
-            f'<child widget="{VEHICLE_EDIT}/op_vehicle_riding" x="54" y="100"/>']}},
+            f'<child widget="{VEHICLE_EDIT}/op_{row}" x="54" y="{VEHICLE_OPTION_ROW_Y[row]}"/>'
+            for row in ("vehicle_riding", "enemy_vehicle_entry")]}},
+    f"{VEHICLE_EDIT}/vehicle_options_help": {"set": {"top": 355, "height": 59}},
     # (the main menu's THEATER, after Multiplayer, and MODS, before Quit:
     # _theater, _mods)
     "main_menu/main_menu_select_list": {"insert_before": {
@@ -3112,11 +3128,10 @@ def _item_options_extras() -> list:
     return lines
 
 
-def _vehicle_options_extras() -> list:
-    """the gametype's riding rule, a row of the vehicle options"""
+def _vehicle_option_row(key: str, label_index: int) -> list:
+    """an on/off rule in the gametype's Vehicle Options"""
     base = VEHICLE_EDIT
     lines = []
-    key, label_index, words = "vehicle_riding", 9, ["ON", "OFF"]
     lines += _widget(f"{base}/op_{key}", [("width", 512), ("height", 28),
         ("flags", "pass_unhandled_to_focused_child"), ("bitmap", "bitmaps/option_bkds"),
         ("color", "#FF2896FF")], [f'<child widget="{base}/{key}_label"/>',
@@ -3132,7 +3147,7 @@ def _vehicle_options_extras() -> list:
         ("list_flags", "items_from_strings"), ("header_bitmap", "bitmaps/arrow_sm_left"),
         ("footer_bitmap", "bitmaps/arrow_sm_right"), ("header_bounds", "7 -13 19 -7"),
         ("footer_bounds", "7 208 19 214")], ['<on event="left_mouse" run="mouse spinner 1wide click"/>'])
-    lines += _strings(f"{base}/var_{key}", words)
+    lines += _strings(f"{base}/var_{key}", ["ON", "OFF"])
     return lines
 
 
@@ -3408,7 +3423,8 @@ def multiplayer_files() -> dict:
         CREDITS.replace("/", ".") + ".xml": head + _credits_screen() + ["</menus>", ""],
         "main_menu/settings_select/multiplayer_setup/item_options_edit".replace("/", ".") + ".port.xml": head + _item_options_extras() + ["</menus>", ""],
         PLAYER_EDIT.replace("/", ".") + ".port.xml": head + _player_options_extras() + ["</menus>", ""],
-        VEHICLE_EDIT.replace("/", ".") + ".port.xml": head + _vehicle_options_extras() + ["</menus>", ""],
+        VEHICLE_EDIT.replace("/", ".") + ".port.xml": head + _vehicle_option_row("vehicle_riding", 9) +
+        _vehicle_option_row("enemy_vehicle_entry", 10) + ["</menus>", ""],
         TEAMPLAY_EDIT.replace("/", ".") + ".port.xml": head + _teamplay_options_extras() + ["</menus>", ""],
         OPENCE_EDIT.replace("/", ".") + ".port.xml": head + _opence_options() + ["</menus>", ""],
         MODS.replace("/", ".") + ".xml": [head[0], "<!-- The port's Mods screen, in the PC version's style "
