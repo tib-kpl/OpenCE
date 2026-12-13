@@ -46,9 +46,10 @@ class LoadingChantTests(unittest.TestCase):
                    "-Wno-unused-variable", str(path), "-o", str(cls.binary)]
         if sys.platform == "win32":
             command[1:1] = ["--target=i686-pc-windows-msvc", "-fuse-ld=lld"]
-            # (sched_yield: the POSIX shim, as the mixer tests have it)
-            command += ["-D_CRT_SECURE_NO_WARNINGS", "-I", str(ROOT / "port/windows/include/posix"), str(ROOT / "port/windows/src/win32_posix.c"),
-                        "-lwinmm"]
+            # (sched_yield, which the POSIX shim has in a file too big to link here)
+            shim = work / "sched_yield.c"
+            shim.write_text("#include <windows.h>\nint sched_yield(void) { SwitchToThread(); return 0; }\n")
+            command += ["-D_CRT_SECURE_NO_WARNINGS", "-I", str(ROOT / "port/windows/include/posix"), str(shim), "-lwinmm"]
         else:
             command[1:1] = ["-m32"]
             command += ["-lm"]
