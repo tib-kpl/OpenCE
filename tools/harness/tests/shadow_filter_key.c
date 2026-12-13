@@ -4,6 +4,7 @@ SHADOW_FILTER_KEY.C (test)
 The shader cache outlives a map. A change of filter between maps must
 reach each receiver even when every other draw state is identical.
 */
+#include <stdint.h>
 #include "harness.h"
 
 typedef unsigned long DWORD;

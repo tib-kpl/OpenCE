@@ -29,7 +29,7 @@ def generated(backend, fault=None):
 
 @pytest.mark.parametrize('backend', [DK, VK])
 def test_same_draw(backend):
-    status, output = run(build('immediate_vertices', generated(backend), FLAGS[backend]), 'all')
+    status, output = run(build('immediate_vertices', generated(backend), flags=FLAGS[backend]), 'all')
     assert status == 0, output
 
 
@@ -42,5 +42,5 @@ def test_same_draw(backend):
     (VK, 'memcpy(device.attributes[reg], last + index++ * 4, 4 * sizeof(float));', '(void)last, index++;'),
 ])
 def test_negative_control(backend, before, after):
-    status, output = run(build('immediate_vertices', generated(backend, (before, after)), FLAGS[backend]), 'all')
+    status, output = run(build('immediate_vertices', generated(backend, (before, after)), flags=FLAGS[backend]), 'all')
     assert status == CHECK_FAILED, output

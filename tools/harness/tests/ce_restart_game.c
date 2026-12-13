@@ -33,6 +33,7 @@ static boolean host, custom_edition = TRUE, mcc, running = TRUE;
 static int ended, map_lookups, started, screens;
 static boolean split;
 #define ui_widgets_close_all() ((void)0)
+#define main_goto_main_menu() ((void)0) /* (the fork's split-screen branch: the lobby missing) */
 #define mcc_ui_network_restart_pregame() FALSE
 #define ui_network_server_hosting_cooperative() FALSE
 #define network_game_is_splitscreen_local() split

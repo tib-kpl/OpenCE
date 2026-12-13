@@ -47,6 +47,25 @@ static unsigned long GetFileSize(HANDLE file, unsigned long *high)
 	return length;
 }
 
+/* (port: the header cache and its check ahead are not looked at here: every read goes to the file) */
+typedef unsigned long DWORD;
+typedef struct { DWORD dwLowDateTime, dwHighDateTime; } FILETIME;
+typedef struct { DWORD nFileSizeLow, nFileSizeHigh; FILETIME ftLastWriteTime; } WIN32_FILE_ATTRIBUTE_DATA;
+static struct
+{
+	boolean valid;
+	char path[256];
+	DWORD size_low, size_high;
+	FILETIME written;
+	long header_size, buffer_size;
+	byte header[2048];
+	boolean result, corrupted;
+} persistent_header_cache;
+#define persistent_header_cache_forget() ((void)0)
+#define persistent_header_ahead_adopt(wait) ((void)0)
+#define persistent_header_stamp(path, data) FALSE
+#define game_state_snapshot_ready() FALSE
+
 #include "storage.inc"
 
 static void check_read(unsigned long size, unsigned long high, int expected)
