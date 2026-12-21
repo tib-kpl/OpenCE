@@ -67,7 +67,6 @@ static struct
 } p2p;
 
 static boolean network_game_is_splitscreen_local(void) { return local_game; }
-static struct network_game_server *global_network_game_server_get(void) { return &server; }
 #define NETWORK_GAME_SERVER_NAME_TEXT_SIZE 16
 #define network_game_server_client_machine_is_loaded(server,machine) FALSE
 #define network_game_server_player_name_text(player,name,size) ((name)[0] = 0)

@@ -55,6 +55,7 @@ static boolean custom_edition_cache_playable(char const *name){(void)name;return
 static char const *tag_name_strip_path(char const *name){char const *slash=strrchr(name,'\\');return slash?slash+1:name;}
 static void error(int priority,char const *format,...){(void)priority;(void)format;}
 static void platform_log(char const *format,...){(void)format;}
+static void platform_file_discard(HANDLE handle){(void)handle;}
 static void display_error_damaged_media(void){damaged_errors++;}
 static boolean cache_files_precache_map_loaded(char const *name)
 {

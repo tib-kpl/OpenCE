@@ -48,15 +48,14 @@ BUILD = Path("build/android")
 THIRD_PARTY = BUILD / "third_party"
 MUSL_VERSION = "1.2.5"
 MUSL_DIR = THIRD_PARTY / f"musl-{MUSL_VERSION}"
-MUSL_URL = f"https://musl.libc.org/releases/musl-{MUSL_VERSION}.tar.gz"
+MUSL_ARCHIVE = THIRD_PARTY / f"musl-{MUSL_VERSION}.tar.gz"
+MUSL_URLS = (
+    f"https://musl.libc.org/releases/{MUSL_ARCHIVE.name}",
+    f"https://sources.buildroot.net/musl/{MUSL_ARCHIVE.name}",
+    f"https://distfiles.alpinelinux.org/distfiles/v3.21/{MUSL_ARCHIVE.name}",
+    f"https://distfiles.macports.org/musl/{MUSL_ARCHIVE.name}",
+)
 MUSL_SHA256 = "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4"
-# (the same archive, byte for byte, where musl.libc.org does not answer: it was
-# down on 2026-11-03 and failed a branch's Switch build, whose cache is only the
-# tags'; download checks each against MUSL_SHA256)
-MUSL_MIRRORS = [
-    f"https://deb.debian.org/debian/pool/main/m/musl/musl_{MUSL_VERSION}.orig.tar.gz",
-    f"https://sources.buildroot.net/musl/musl-{MUSL_VERSION}.tar.gz",
-]
 # (as tools/windows_build.py's and tools/linux_sysroot.py's SDL_VERSION)
 # (the download's SHA-256, and the tag's commit, when they were pinned)
 MUSL_SHA256 = "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4"
@@ -221,6 +220,34 @@ def guest_abi_flags(arch: GuestArch, platform_defines: List[str]) -> List[str]:
     return [*arch.target_flags, *GUEST_FLAGS, *guest_defines, *arch.defines, *platform_defines]
 
 
+def fetch_musl_archive() -> None:
+    """Check the same pin for the CI cache, upstream and each mirror."""
+    THIRD_PARTY.mkdir(parents=True, exist_ok=True)
+    if MUSL_ARCHIVE.is_file():
+        if hashlib.sha256(MUSL_ARCHIVE.read_bytes()).hexdigest() == MUSL_SHA256:
+            return
+        print(f"{MUSL_ARCHIVE}: cached SHA-256 mismatch, downloading again", file=sys.stderr)
+        MUSL_ARCHIVE.unlink()
+
+    for url in MUSL_URLS:
+        print(f"Downloading {url}", flush=True)
+        with tempfile.TemporaryDirectory(dir=THIRD_PARTY) as directory:
+            download = Path(directory) / MUSL_ARCHIVE.name
+            try:
+                subprocess.run(["curl", "-sSfL", "--proto", "=https", "--connect-timeout", "10",
+                                "--max-time", "60", "-o", str(download), url], check=True)
+            except subprocess.CalledProcessError as error:
+                print(f"{url}: curl exited with {error.returncode}", file=sys.stderr)
+                continue
+            digest = hashlib.sha256(download.read_bytes()).hexdigest()
+            if digest != MUSL_SHA256:
+                print(f"{url}: SHA-256 {digest}, expected {MUSL_SHA256}", file=sys.stderr)
+                continue
+            download.replace(MUSL_ARCHIVE)
+            return
+    raise OSError(f"could not obtain a verified {MUSL_ARCHIVE.name} from any source")
+
+
 def fetch_third_party(third_party: Path = THIRD_PARTY) -> None:
     """Download musl and SDL3 (configure time, once). musl's archive is
     checked against MUSL_SHA256 before it is unpacked; a failed download
@@ -229,18 +256,11 @@ def fetch_third_party(third_party: Path = THIRD_PARTY) -> None:
     sdl_dir = third_party / "SDL3"
     third_party.mkdir(parents=True, exist_ok=True)
     if not musl_dir.is_dir():
-        print(f"Downloading {MUSL_URL}")
-        archive = third_party / f"musl-{MUSL_VERSION}.tar.gz"
-        archive.write_bytes(download([MUSL_URL] + MUSL_MIRRORS, MUSL_SHA256))
-        # (unpacked beside it and then moved, so that an interrupted unpacking
-        # leaves no folder that a later configure would take as complete)
-        unpacked = third_party / f"musl-{MUSL_VERSION}.unpacked"
-        shutil.rmtree(unpacked, ignore_errors=True)
-        unpacked.mkdir()
-        subprocess.run(["tar", "xzf", str(archive.resolve())], cwd=unpacked, check=True)
-        (unpacked / musl_dir.name).rename(musl_dir)
-        unpacked.rmdir()
-        archive.unlink()
+        fetch_musl_archive()
+        # A partial extraction must not look like an installed source tree.
+        with tempfile.TemporaryDirectory(dir=third_party) as directory:
+            subprocess.run(["tar", "xzf", str(MUSL_ARCHIVE), "-C", directory], check=True)
+            (Path(directory) / musl_dir.name).rename(musl_dir)
     if not sdl_dir.is_dir():
         print(f"Cloning SDL3 {SDL_TAG}")
         subprocess.run(["git", "clone", "-q", "--depth", "1", "--branch", SDL_TAG, SDL_URL, str(sdl_dir)],

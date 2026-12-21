@@ -122,6 +122,8 @@ static long global_game_globals, unloaded;
 boolean tag_index_is_group(long index, long group) { return index == 5; }
 boolean custom_edition_load_refuse(char const *reason);
 
+static void tag_loaded_forget(void) {}
+#define VALIDATE_MOVE(pointer) ((void)0)
 #include "under_test.inc"
 
 int main(int argc, char **argv)

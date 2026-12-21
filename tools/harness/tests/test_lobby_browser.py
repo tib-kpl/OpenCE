@@ -97,13 +97,12 @@ def test_case(case):
     (('game->bot_count != 0', 'game->bot_count > 0'), 'population'),
     (('before_other != other_version ? !before_other :', 'before_other != other_version ? before_other :'),
      'other_version'),
-    (('return order == P2P_LOBBY_SORT_PING && game->ping < 0;', 'return 0;'), 'ping_order'),
     (('difference = first->ping - second->ping;', 'difference = second->ping - first->ping;'), 'ping_order'),
     (('*reverse = text && *text == \'-\';', '*reverse = 0;'), 'sort_text'),
     (('\treturn P2P_LOBBY_SORT_PLAYERS;', '\treturn P2P_LOBBY_SORT_DEDICATED;'), 'sort_text'),
     (('"dedicated", "players",', '"servers", "players",'), 'sort_text'),
-    (('if (!HALO_PORT_NETWORK_VERSION_PLAYS(game->network_version, 0))',
-      'if (game->network_version != HALO_PORT_NETWORK_VERSION)'), 'older_in_range'),
+    (('int other_version = !HALO_PORT_NETWORK_VERSION_PLAYS(game.network_version, 0);',
+      'int other_version = game.network_version != HALO_PORT_NETWORK_VERSION;'), 'older_in_range'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('lobby_browser', generated(fault)), case)
