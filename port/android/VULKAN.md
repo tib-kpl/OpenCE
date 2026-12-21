@@ -248,7 +248,7 @@ void host_vk_driver_close(void);
      with `/` (the library joins it to the name with nothing between), and
      the hook library must be in the native library directory or every
      driver is refused, the phone's included. The native library directory
-     is the directory of `libmain.so` itself (`dladdr` on a function of the
+     is the directory of `libopence.so` itself (`dladdr` on a function of the
      host), which with legacy packaging is the extracted
      `nativeLibraryDir`.
   5. `vkGetInstanceProcAddr` from the returned handle.
@@ -472,7 +472,7 @@ Under `[debug]`, read by the host from `config.toml`, each also a row in
   `ENABLE_OPT=OFF` (no SPIRV-Tools in phase 0; phase 5 measures the
   optimiser), `ENABLE_HLSL=OFF`, no binaries, no tests. It is staged into
   `jniLibs/arm64-v8a` and loaded by the probe with `dlopen`, through its C
-  interface (`glslang/Include/glslang_c_interface.h`), so `libmain.so` stays
+  interface (`glslang/Include/glslang_c_interface.h`), so `libopence.so` stays
   C and the GL ES path never loads it. Its log files go to `build/android/`
   as SDL's do.
 - **The validation layer** is the Android release of
@@ -737,7 +737,7 @@ fall in, and prints, per thread, the share of samples in:
 - the game (guest code outside the renderer);
 - the GL renderer (`d3d8_gl.c`, `xbox_textures.c`, `nv2a_*.c`);
 - the boundary: the guest's import stubs and the host's GL forwarding
-  (`host_gl.c`, the generated stubs in `libmain.so`);
+  (`host_gl.c`, the generated stubs in `libopence.so`);
 - the GL driver (the vendor's `libGLES*` and what it calls: libc, the
   kernel's `[vdso]`, other vendor libraries);
 - everything else (audio, network, idle in the kernel).
@@ -3131,7 +3131,7 @@ phone's driver); a Turnip release is the user's choice (this one was the newest 
    + `git apply port/android/probe/adrenotools.patch` (one line: `log` in the library's link line). Five
    libraries are staged, not three hooks: `libadrenotools.so` and `libhook_impl.so`, `libmain_hook.so`,
    `libfile_redirect_hook.so`, `libgsl_alloc_hook.so` (the first hook needs `libhook_impl.so` beside it). It is
-   `dlopen`ed by full path from the native library folder (not linked); `-lz` is linked into `libmain.so` for the zip reader
+   `dlopen`ed by full path from the native library folder (not linked); `-lz` is linked into `libopence.so` for the zip reader
    (the NDK's zlib, a system library).
 2. **The window is made without `SDL_WINDOW_VULKAN`** straight away, as the spec says to do if the flag loads
    the system loader; I did not measure whether it does. `/system/lib64/libvulkan.so` is in the process anyway

@@ -5886,7 +5886,7 @@ loader is one only with the phone's own driver, or through libadrenotools' priva
 static int report_library(struct dl_phdr_info *info, size_t size, void *data)
 {
 	static const char *const interesting[] = { "vulkan", "adreno", "vk_", "EGL", "GLES", "adrenotools", "_hook",
-		"hook_impl", "VkLayer", "turnip", "freedreno", "gsl", "kgsl", "libmain", "libglslang" };
+		"hook_impl", "VkLayer", "turnip", "freedreno", "gsl", "kgsl", "libopence", "libglslang" };
 	size_t index;
 
 	(void)size;

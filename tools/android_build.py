@@ -812,9 +812,9 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
     host_table_c = guest["host_table_c"]
     sdl_build = BUILD / "sdl3-build"
     libsdl = sdl_build / "libSDL3.so"
-    jni_dir = BUILD / "jniLibs" / "arm64-v8a"
-    libmain = jni_dir / "libmain.so"
-    assets_dir = BUILD / "assets"
+    jni_dir = BUILD / "opence" / "jniLibs" / "arm64-v8a"
+    libopence = jni_dir / "libopence.so"
+    assets_dir = BUILD / "opence" / "assets"
 
     # ---------- SDL3
 
@@ -964,7 +964,7 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
                  + " -Wl,-z,max-page-size=16384 -Wl,--no-undefined"),
         description="ANDROID HOST LINK $out",
     )
-    n.build(outputs=libmain, rule="android_host_link", inputs=host_objects, implicit=[libsdl])
+    n.build(outputs=libopence, rule="android_host_link", inputs=host_objects, implicit=[libsdl])
 
     # ---------- staging for Gradle
 
@@ -1027,7 +1027,7 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
     timer = talking_timer_pack.build(n, "android", assets_dir)
     timer_notice = assets_dir / "talking-timer-voice-LICENSE.txt"
     n.build(outputs=timer_notice, rule="android_copy", inputs=talking_timer_pack.NOTICE)
-    staged_all = [libmain, staged_sdl, staged_image, staged_relocations, staged_vk_image, staged_vk_relocations,
+    staged_all = [libopence, staged_sdl, staged_image, staged_relocations, staged_vk_image, staged_vk_relocations,
                   staged_brokers, timer, timer_notice, settings_font, settings_font_license, staged_bcdec_license, *probe_staged]
     n.build(outputs="android", rule="phony", inputs=staged_all)
 

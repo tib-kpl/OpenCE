@@ -2,7 +2,7 @@
 """Reads profile.bin (debug.profile_hz; port/android/host/host_debug.c) and prints where the time went.
 
     adb pull /sdcard/Android/data/com.halo.decomp/files/profile.bin
-    tools/android_profile_report.py profile.bin [--logcat log.txt] [--elf build/android/halo_guest.elf]
+    tools/android_profile_report.py profile.bin [--logcat log.txt] [--elf build/android/opence/assets/halo_guest.elf]
 
 or a profiled run's folder (debug.profile_run: Download/halo_profiles/DDMMYYYY_HHMMSS on the phone, sent as it is):
 
@@ -18,7 +18,7 @@ Per guest thread, the share of its samples in:
 
   game      guest code outside the renderer
   renderer  the GL ES renderer (d3d8_gl.c, xbox_textures.c, nv2a_*.c)
-  boundary  the guest's import stubs and the host's forwarding (guest_gl.c, libmain.so, the stubs)
+  boundary  the guest's import stubs and the host's forwarding (guest_gl.c, libopence.so, the stubs)
   driver    the GL driver: the vendor's libGLES*/libEGL and what it calls (libc, the vdso, other vendor libraries)
   other     everything else (SDL's audio thread, network, the system's libraries) and the time a thread
             spends blocked in a system call (a sample taken right after an svc instruction: idle in the kernel)
@@ -254,7 +254,7 @@ def _owner(pc, maps, sections):
     name = lib_of(pc, maps)
     if not name:
         return None  # not code of any mapping (a garbled frame): the next one on the chain
-    if "libmain.so" in name:
+    if "libopence.so" in name:
         return "boundary"
     if "libSDL3" in name:
         return "other"
@@ -332,7 +332,7 @@ def logcat_image_base(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("profile", help="profile.bin, or a profiled run's folder (debug.profile_run)")
-    parser.add_argument("--elf", help="the game image (default: build/android/halo_guest_vk.elf, or halo_guest.elf "
+    parser.add_argument("--elf", help="the game image (default: build/android/opence/assets/halo_guest_vk.elf, or halo_guest.elf "
                         "for a run on GL ES)")
     parser.add_argument("--logcat", help="logcat output with the renderer's frame lines, for frames per second")
     parser.add_argument("--fps", type=float, help="frames per second, if known")
@@ -351,7 +351,7 @@ def main():
         for line in run.splitlines()[:4]:
             print(line, file=sys.stderr)
         if not args.elf:
-            args.elf = "build/android/halo_guest.elf" if "renderer: GL ES" in run else "build/android/halo_guest_vk.elf"
+            args.elf = "build/android/opence/assets/halo_guest.elf" if "renderer: GL ES" in run else "build/android/opence/assets/halo_guest_vk.elf"
     if args.apk:
         # (the image the renderer ran: the folder's run.txt says which, else Vulkan's)
         wanted = Path(args.elf).name if args.elf else "halo_guest_vk.elf"
@@ -359,7 +359,7 @@ def main():
         with zipfile.ZipFile(args.apk) as apk:
             args.elf = apk.extract(f"assets/{wanted}", unpacked)
     if not args.elf:
-        args.elf = "build/android/halo_guest_vk.elf"
+        args.elf = "build/android/opence/assets/halo_guest_vk.elf"
 
     global GUEST_BASE, GUEST_END, GUEST_SHIFT
     linked, linked_end = elf_extent(args.elf)

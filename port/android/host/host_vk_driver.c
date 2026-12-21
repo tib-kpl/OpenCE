@@ -553,7 +553,7 @@ static int json_string(const char *json, const char *key, char *out, size_t size
 
 /* ---------- opening */
 
-/* the directory libmain.so itself was loaded from: with the APK packaged
+/* the directory libopence.so itself was loaded from: with the APK packaged
 with legacy packaging that is nativeLibraryDir, where libadrenotools must find
 its hooks */
 static int native_library_directory(char *out, size_t size)
