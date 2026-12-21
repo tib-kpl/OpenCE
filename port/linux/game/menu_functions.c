@@ -78,13 +78,9 @@ their handlers open opens.
 #include "cseries/errors.h"
 
 #include "input/input.h"
-#include "input/input_abstraction.h"
 #include "interface/event_manager.h"
 #include "interface/player_ui.h"
 #include "interface/ui_widget.h"
-#include "bitmaps/bitmap_group.h"
-#include "bitmaps/bitmaps.h"
-#include "rasterizer/xbox/rasterizer_xbox_hardware_bitmaps.h"
 #include "interface/ui_widget_event_handler_functions.h"
 #include "math/integer_math.h"
 #include "main/main.h"
@@ -92,8 +88,6 @@ their handlers open opens.
 #include "network_preview.h"
 #include "network_lobby.h"
 #include "saved games/player_profile.h"
-#include "saved games/playlist_profile.h" /* port: playlist_profile_changes */
-#include "saved games/saved_game_files.h" /* port: saved_game_files_index_generation */
 #include "bitmaps/bitmap_group.h"
 #include "bitmaps/bitmaps.h"
 #include "rasterizer/rasterizer.h"
@@ -116,6 +110,7 @@ their handlers open opens.
 #include "mcc_maps.h"
 #include "mcc_server.h"
 #include "mcc_progress.h"
+#include "network_replay.h"
 #include "mcc_share.h"
 #include "mcc_share_menu.h"
 #include "mcc_cache.h"
@@ -146,6 +141,11 @@ their handlers open opens.
 #include <stdlib.h>
 #include <string.h>
 #include <xtl.h>
+#include "input/input_abstraction.h"
+#include "saved games/playlist_profile.h" /* port: playlist_profile_changes */
+#include "saved games/saved_game_files.h" /* port: saved_game_files_index_generation */
+#include "mcc_menu_text.h"
+#include <stdbool.h>
 
 /* the platform layer's (port/linux/src) */
 void platform_log(char const *format, ...);
@@ -173,17 +173,6 @@ void halo_input_shown_name(char const *binding, char *shown, unsigned int size);
 short pc_menu_string_index(long definition_index);
 /* cseries_windows.c's */
 unsigned long system_milliseconds(void);
-/* the link page (port/linux/src/link_page.c), the Switch's and the PS5's:
-Direct Link's way in for an invite link, with its QR code */
-#if defined(HALO_SWITCH) || defined(HALO_PS5)
-#define LINK_PAGE 1
-#endif
-void link_page_wanted(void);
-char const *link_page_address(void);
-int link_page_qr_size(void);
-int link_page_qr_dark(int x, int y);
-int link_page_text_qr(char const *text);
-int link_page_text_qr_dark(int x, int y);
 
 /* the game's (port) */
 boolean ui_widget_port_dispatch_event(struct widget_instance *widget, short event_type, short controller_index,
@@ -201,6 +190,41 @@ short players_port_local_player_count(void);
 boolean pc_menu_tag(long tag_index);
 boolean pc_menu_event_function_invoke(struct widget_instance *widget, struct event_record *event,
 	long function_index, boolean *widget_deleted);
+/* the renderer the game draws with, and the driver it was given if it is not the system's own, as a line for the main menu
+(a second, the driver's, after a '\r'); each renderer says (d3d8_gl.c, port/android/guest/d3d8_vk.c). A renderer that does
+not leaves the line empty. */
+__attribute__((weak)) char const *d3d8_renderer_description(void)
+{
+	return NULL;
+}
+
+static void renderer_text_update(struct widget_instance *text_box)
+{
+	char const *description = d3d8_renderer_description();
+	wchar_t text[ROW_TEXT_LENGTH];
+	char fitted[256] = "";
+
+	if (!description) return;
+	while (*description && strlen(fitted) + 4 < sizeof(fitted))
+	{
+		char part[128];
+		size_t length = strcspn(description, "\r\n");
+		size_t kept = MIN(length, sizeof(part) - 1);
+		memcpy(part, description, kept);
+		part[kept] = 0;
+		while (kept && !menu_text_fits(renderer_caption_font, renderer_caption_width, part, strlen(part), 24))
+		{
+			kept = mods_character_before(description, kept);
+			snprintf(part, sizeof(part), "%.*s...", (int)kept, description);
+		}
+		snprintf(fitted + strlen(fitted), sizeof(fitted) - strlen(fitted), "%s%s", fitted[0] ? "\r" : "", part);
+		description += length;
+		while (*description == '\r' || *description == '\n') description++;
+	}
+	mods_wide_text(fitted, text, NUMBEROF(text));
+	text_set(text_box, text);
+}
+
 void pc_menu_game_data_function_invoke(struct widget_instance *widget, long function);
 
 boolean pc_menu_team_set(struct widget_instance *widget, struct event_record *event, char team);
@@ -1352,211 +1376,14 @@ static void custom_map_text(boolean campaign, short map, wchar_t *text)
 	text[ROW_TEXT_LENGTH - 1] = 0;
 }
 
-/* one level of custom_maps: the top is loose maps and folder names, and a
-folder's rows are the maps in it. Rebuilt when the kind or folder changes. */
-struct map_browse_entry
+static void custom_campaign_map_text(short map, wchar_t *text)
 {
-	boolean folder;
-	/* the map's index in custom_edition_maps_count's list; a folder's is
-	one map in that folder, so its name can be read */
-	short flat;
-};
-
-static struct map_browse_entry map_browse_entries[CUSTOM_EDITION_MAPS_MAXIMUM];
-static short map_browse_count_cache;
-static boolean map_browse_campaign_cache;
-static char map_browse_category_cache[CUSTOM_EDITION_MAP_CATEGORY_LENGTH];
-static boolean map_browse_valid;
-static boolean map_browse_sorting_campaign;
-
-static void map_browse_forget(void)
-{
-	map_browse_valid = FALSE;
+	custom_map_text(TRUE, map, text);
 }
 
-static void map_browse_entry_text(boolean campaign, struct map_browse_entry const *entry, wchar_t *text)
+static void custom_multiplayer_map_text(short map, wchar_t *text)
 {
-	short index;
-
-	if (entry->folder)
-	{
-		char const *name = custom_edition_maps_category(campaign, entry->flat);
-
-		if (!name)
-			name = "";
-		for (index = 0; name[index] && index < ROW_TEXT_LENGTH - 1; index++)
-			text[index] = (wchar_t)(unsigned char)name[index];
-		text[index] = 0;
-		return;
-	}
-	custom_map_text(campaign, entry->flat, text);
-}
-
-static int map_browse_compare(void const *left, void const *right)
-{
-	wchar_t left_name[ROW_TEXT_LENGTH];
-	wchar_t right_name[ROW_TEXT_LENGTH];
-
-	map_browse_entry_text(map_browse_sorting_campaign, left, left_name);
-	map_browse_entry_text(map_browse_sorting_campaign, right, right_name);
-
-	return wcsicmp(left_name, right_name);
-}
-
-/* the rows of `category` (empty: the maps folder's loose maps and its
-folders). Inside a folder the maps are already sorted by name. */
-static void map_browse_build(boolean campaign, char const *category)
-{
-	short total;
-	short index;
-	short count;
-	char const *open = category ? category : "";
-
-	if (map_browse_valid && map_browse_campaign_cache == campaign &&
-		!csstrcasecmp(map_browse_category_cache, open))
-	{
-		return;
-	}
-	csstrncpy(map_browse_category_cache, open, sizeof(map_browse_category_cache) - 1);
-	map_browse_category_cache[sizeof(map_browse_category_cache) - 1] = 0;
-	map_browse_campaign_cache = campaign;
-	map_browse_valid = TRUE;
-	total = custom_edition_maps_count(campaign);
-	count = 0;
-	if (open[0])
-	{
-		for (index = 0; index < total && count < CUSTOM_EDITION_MAPS_MAXIMUM; index++)
-		{
-			char const *map_category = custom_edition_maps_category(campaign, index);
-
-			if (map_category && !csstrcasecmp(map_category, open))
-			{
-				map_browse_entries[count].folder = FALSE;
-				map_browse_entries[count].flat = index;
-				count++;
-			}
-		}
-	}
-	else
-	{
-		for (index = 0; index < total && count < CUSTOM_EDITION_MAPS_MAXIMUM; index++)
-		{
-			char const *map_category = custom_edition_maps_category(campaign, index);
-			short have;
-
-			if (!map_category || !map_category[0])
-			{
-				map_browse_entries[count].folder = FALSE;
-				map_browse_entries[count].flat = index;
-				count++;
-				continue;
-			}
-			for (have = 0; have < count; have++)
-			{
-				char const *have_category;
-
-				if (!map_browse_entries[have].folder)
-					continue;
-				have_category = custom_edition_maps_category(campaign, map_browse_entries[have].flat);
-				if (have_category && !csstrcasecmp(have_category, map_category))
-					break;
-			}
-			if (have == count)
-			{
-				map_browse_entries[count].folder = TRUE;
-				map_browse_entries[count].flat = index;
-				count++;
-			}
-		}
-		map_browse_sorting_campaign = campaign;
-		if (count > 1)
-			qsort(map_browse_entries, (size_t)count, sizeof(map_browse_entries[0]), map_browse_compare);
-	}
-	map_browse_count_cache = count;
-}
-
-static short map_browse_count(boolean campaign, char const *category)
-{
-	map_browse_build(campaign, category);
-
-	return map_browse_count_cache;
-}
-
-static boolean map_browse_folder(boolean campaign, char const *category, short entry)
-{
-	map_browse_build(campaign, category);
-	if (entry < 0 || entry >= map_browse_count_cache)
-		return FALSE;
-
-	return map_browse_entries[entry].folder;
-}
-
-/* the map's index, or NONE when the row is a folder or past the list */
-static short map_browse_flat(boolean campaign, char const *category, short entry)
-{
-	map_browse_build(campaign, category);
-	if (entry < 0 || entry >= map_browse_count_cache || map_browse_entries[entry].folder)
-		return NONE;
-
-	return map_browse_entries[entry].flat;
-}
-
-static char const *map_browse_folder_name(boolean campaign, char const *category, short entry)
-{
-	char const *name;
-
-	map_browse_build(campaign, category);
-	if (entry < 0 || entry >= map_browse_count_cache || !map_browse_entries[entry].folder)
-		return "";
-	name = custom_edition_maps_category(campaign, map_browse_entries[entry].flat);
-
-	return name ? name : "";
-}
-
-/* the top list's row for the folder `name`, or NONE */
-static short map_browse_find_folder(boolean campaign, char const *name)
-{
-	short entry;
-
-	map_browse_build(campaign, "");
-	for (entry = 0; entry < map_browse_count_cache; entry++)
-	{
-		char const *folder;
-
-		if (!map_browse_entries[entry].folder)
-			continue;
-		folder = custom_edition_maps_category(campaign, map_browse_entries[entry].flat);
-		if (folder && name && !csstrcasecmp(folder, name))
-			return entry;
-	}
-
-	return NONE;
-}
-
-/* the row of the map `flat` in `category`, or NONE */
-static short map_browse_find(boolean campaign, char const *category, short flat)
-{
-	short entry;
-
-	map_browse_build(campaign, category);
-	for (entry = 0; entry < map_browse_count_cache; entry++)
-	{
-		if (!map_browse_entries[entry].folder && map_browse_entries[entry].flat == flat)
-			return entry;
-	}
-
-	return NONE;
-}
-
-static void map_browse_text(boolean campaign, char const *category, short entry, wchar_t *text)
-{
-	map_browse_build(campaign, category);
-	if (entry < 0 || entry >= map_browse_count_cache)
-	{
-		text[0] = 0;
-		return;
-	}
-	map_browse_entry_text(campaign, &map_browse_entries[entry], text);
+	custom_map_text(FALSE, map, text);
 }
 
 /* the New Game screen supplied by a Custom Edition map has its own description */
@@ -1572,318 +1399,6 @@ static void map_description_show(struct widget_instance *description, short map)
 		widget->parameters.text_box.string_list_index = map;
 }
 
-/* the map lists' IMPORT (Android's alone: tools/port_settings.py's
-MAP_IMPORT): the app's file picker, then the maps chosen (.map files, and
-those in .zip files) copied into custom_maps on the app's own thread; the
-list open counts the folder's maps each second, and finds them again when
-the count changes (map_import_look), as each one comes */
-
-/* how often custom_maps is looked at while IMPORT's maps are awaited */
-#define MAP_IMPORT_LOOK_MILLISECONDS 1000
-
-void platform_translate_path(char const *xbox_path, char *host_path, unsigned long host_path_size);
-/* (the app's file picker: port/android/host/host_main.c, HaloActivity.importMaps) */
-void host_android_import_maps(const char *folder);
-#if defined(HALO_ANDROID) && !defined(HALO_SWITCH)
-#include <stdbool.h>
-bool SDL_ShowAndroidToast(const char *message, int duration, int gravity, int xoffset, int yoffset);
-#endif
-
-static struct
-{
-	/* whether maps are awaited (until the list is opened again), the
-	folder's maps as last counted, and when they were */
-	boolean importing;
-	long maps;
-	unsigned long looked;
-} map_import;
-
-#if defined(HALO_ANDROID) && !defined(HALO_SWITCH)
-/* the .map files of a folder, and with `inside`, those of its folders too
-(a map being copied is a .map.part until it is whole) */
-static long map_import_count_in(char const *folder, boolean inside)
-{
-	char name[256];
-	void *directory = posix_directory_open(folder);
-	long count = 0;
-
-	while (directory && posix_directory_next(directory, name, sizeof(name)))
-	{
-		size_t length = strlen(name);
-		char path[1024];
-		struct posix_file_information information;
-
-		if (length > 4 && !csstrcasecmp(name + length - 4, ".map"))
-		{
-			count++;
-			continue;
-		}
-		if (!inside || !strcmp(name, ".") || !strcmp(name, ".."))
-			continue;
-		snprintf(path, sizeof(path), "%s/%s", folder, name);
-		if (posix_stat(path, &information) == 0 && (information.flags & _posix_file_is_directory))
-			count += map_import_count_in(path, FALSE);
-	}
-	if (directory)
-		posix_directory_close(directory);
-	return count;
-}
-
-/* the maps of custom_maps, where IMPORT puts them: at its top, and in its
-folders (a set of maps' own: one level of them, as the lists read) */
-static long map_import_count(void)
-{
-	char folder[1024];
-
-	platform_translate_path(CUSTOM_EDITION_MAP_DIRECTORY, folder, sizeof(folder));
-	return map_import_count_in(folder, TRUE);
-}
-#else
-static long map_import_count(void)
-{
-	return 0;
-}
-#endif
-
-/* "port map import" (A on IMPORT) */
-static boolean map_import_start(void)
-{
-#if defined(HALO_ANDROID) && !defined(HALO_SWITCH)
-	char folder[1024];
-
-	/* (where Custom Edition maps cannot run, the lists show none: a map
-imported would never be seen, so the player is told why instead) */
-	if (!halo_custom_edition_tag_cache())
-	{
-		platform_log("maps: IMPORT refused: Custom Edition maps cannot run here (the log's first lines say why)");
-		SDL_ShowAndroidToast("Custom Edition maps can't run on this device, so imported maps wouldn't show. "
-			"debug.txt and halo.log say why.", 1, -1, 0, 0);
-		return TRUE;
-	}
-	platform_translate_path(CUSTOM_EDITION_MAP_DIRECTORY, folder, sizeof(folder));
-	map_import.importing = TRUE;
-	map_import.maps = map_import_count();
-	map_import.looked = system_milliseconds();
-	host_android_import_maps(folder);
-	return TRUE;
-#else
-	return FALSE;
-#endif
-}
-
-/* TRUE when maps IMPORT awaits have come: the maps folders are then looked
-at again by the next level list (the list's caller's
-ui_widget_port_multiplayer_maps) */
-static boolean map_import_look(void)
-{
-	unsigned long now = system_milliseconds();
-	long maps;
-
-	if (!map_import.importing || now - map_import.looked < MAP_IMPORT_LOOK_MILLISECONDS)
-		return FALSE;
-	map_import.looked = now;
-	maps = map_import_count();
-	if (maps == map_import.maps)
-		return FALSE;
-	map_import.maps = maps;
-	custom_edition_maps_look_again();
-	map_browse_forget();
-	platform_log("maps: custom_maps has %ld maps now", maps);
-	return TRUE;
-}
-
-/* a list's first entry shown and the one chosen kept to count entries,
-after the maps were found again */
-static void map_import_clamp(short *first, short *chosen, short count)
-{
-	*chosen = (short)PIN(*chosen, 0, MAX(count - 1, 0));
-	*first = (short)PIN(*first, 0, MAX(count - MAP_KIND_ROWS, 0));
-}
-
-/* ---- the map lists' DELETE (tools/port_settings.py's MAP_DELETE, and the
-west face button on a list): the first press asks, in the place of the map's
-words (MAP_DELETE_STATUS), and the second deletes what it asked about, if it
-is still the row chosen: a custom map (its .map, and its description and
-picture beside it) or a folder of maps (a set's, all of it:
-custom_edition_maps_delete). The maps are then found again, and the words say
-what was done until another row is chosen. Only CUSTOM SINGLEPLAYER's and
-CUSTOM MULTIPLAYER's rows: the game's own maps are no files of custom_maps. */
-
-#define MAP_DELETE_TEXT_LENGTH 256
-/* (the words' box is 146 units wide, in the small font) */
-#define MAP_DELETE_LINE_CHARACTERS 22
-
-/* (the Mods screen's: UTF-8 words as the menus' text) */
-static void mods_wide_text(char const *text, wchar_t *wide, short length);
-
-static struct
-{
-	/* the row the words are about: the list's kind, the folder open, the row
-	and its text (a custom kind's: the same place may come to hold another
-	map) */
-	short kind;
-	char category[CUSTOM_EDITION_MAP_CATEGORY_LENGTH];
-	short entry;
-	wchar_t row[ROW_TEXT_LENGTH];
-	/* whether the next press on that row deletes it (else the words say what
-	the last one did) */
-	boolean asking;
-	char words[MAP_DELETE_TEXT_LENGTH];
-} map_delete;
-
-static boolean map_delete_custom(short kind)
-{
-	return kind == MAP_KIND_CUSTOM_SINGLEPLAYER || kind == MAP_KIND_CUSTOM_MULTIPLAYER;
-}
-
-/* the row's text, a custom kind's (empty for the game's own maps) */
-static void map_delete_row(short kind, char const *category, short entry, wchar_t *row)
-{
-	row[0] = 0;
-	if (map_delete_custom(kind))
-		map_browse_text(kind == MAP_KIND_CUSTOM_SINGLEPLAYER, category, entry, row);
-}
-
-#if defined(HALO_ANDROID) && !defined(HALO_SWITCH)
-/* the words, wrapped to the box, about this row */
-static void map_delete_say(short kind, char const *category, short entry, char const *words)
-{
-	size_t length = 0;
-
-	map_delete.kind = kind;
-	csstrncpy(map_delete.category, category, sizeof(map_delete.category) - 1);
-	map_delete.category[sizeof(map_delete.category) - 1] = 0;
-	map_delete.entry = entry;
-	map_delete_row(kind, category, entry, map_delete.row);
-	map_delete.words[0] = 0;
-	while (*words && length + 2 < sizeof(map_delete.words))
-	{
-		size_t count = strlen(words), cut = count;
-
-		if (count > MAP_DELETE_LINE_CHARACTERS)
-		{
-			for (cut = MAP_DELETE_LINE_CHARACTERS; cut > 0 && words[cut] != ' '; cut--)
-			{
-			}
-			if (!cut)
-				cut = MAP_DELETE_LINE_CHARACTERS;
-		}
-		snprintf(map_delete.words + length, sizeof(map_delete.words) - length, "%s%.*s", length ? "\n" : "", (int)cut,
-			words);
-		length = strlen(map_delete.words);
-		words += cut;
-		while (*words == ' ')
-			words++;
-	}
-}
-#endif
-
-/* whether the words are about the row chosen */
-static boolean map_delete_about(short kind, char const *category, short entry)
-{
-	wchar_t row[ROW_TEXT_LENGTH];
-
-	if (!map_delete.words[0] || map_delete.kind != kind || map_delete.entry != entry ||
-		csstrcasecmp(map_delete.category, category))
-	{
-		return FALSE;
-	}
-	map_delete_row(kind, category, entry, row);
-	return !wcscmp(row, map_delete.row);
-}
-
-#if defined(HALO_ANDROID) && !defined(HALO_SWITCH)
-/* a list's DELETE press on its row chosen (the list's own: its kind, the
-folder open, the rows shown and chosen, its folder's row, its multiplayer
-maps' count). TRUE when the maps changed, and the list's rows with them. */
-static boolean map_delete_press(struct widget_instance *list, short kind, char *category, short *first,
-	short *chosen, short *category_entry, short *map_count)
-{
-	boolean campaign = kind == MAP_KIND_CUSTOM_SINGLEPLAYER;
-	char words[MAP_DELETE_TEXT_LENGTH];
-	char name[ROW_TEXT_LENGTH];
-	wchar_t row[ROW_TEXT_LENGTH];
-	char const *const *names;
-	short count, index, display, last_used;
-	boolean folder, gone;
-
-	if (!map_delete_custom(kind))
-	{
-		map_delete_say(kind, category, *chosen, "Only custom maps can be deleted: choose CUSTOM SINGLEPLAYER or "
-			"CUSTOM MULTIPLAYER above.");
-		map_delete.asking = FALSE;
-		return FALSE;
-	}
-	count = map_browse_count(campaign, category);
-	if (*chosen < 0 || *chosen >= count)
-		return FALSE;
-	/* (a folder's row: one of its maps, by which its folder is found) */
-	folder = map_browse_folder(campaign, category, *chosen);
-	display = custom_edition_maps_display_index_of(campaign, map_browse_entries[*chosen].flat);
-	map_browse_text(campaign, category, *chosen, row);
-	for (index = 0; row[index] && index < ROW_TEXT_LENGTH - 1; index++)
-		name[index] = row[index] < 0x80 ? (char)row[index] : '?';
-	name[index] = 0;
-	if (!map_delete.asking || !map_delete_about(kind, category, *chosen))
-	{
-		snprintf(words, sizeof(words), folder ? "Press DELETE again to delete the folder %s and all the maps in it." :
-			"Press DELETE again to delete %s.", name);
-		map_delete_say(kind, category, *chosen, words);
-		map_delete.asking = TRUE;
-		return FALSE;
-	}
-	map_delete.asking = FALSE;
-	gone = display != NONE && custom_edition_maps_delete(display, folder);
-	platform_log("maps: %s %s %s", folder ? "the folder" : "the map", name, gone ? "deleted" : "not deleted whole");
-	/* (the maps found again, and the list kept on its place; a folder emptied
-	shows the folders again, on its row) */
-	custom_edition_maps_look_again();
-	map_browse_forget();
-	*map_count = ui_widget_port_multiplayer_maps(&names, &last_used);
-	count = map_browse_count(campaign, category);
-	if (category[0] && !count)
-	{
-		category[0] = 0;
-		map_browse_forget();
-		count = map_browse_count(campaign, category);
-		*chosen = *category_entry;
-	}
-	map_import_clamp(first, chosen, count);
-	map_kind_focus(list, *first, *chosen);
-	snprintf(words, sizeof(words), gone ? "%s deleted." : "%s could not be deleted whole.", name);
-	map_delete_say(kind, category, *chosen, words);
-	return TRUE;
-}
-#endif
-
-/* in a list's description, the words (in its words' place) while they are
-about the row chosen; item is its map's frame, shown for them (a folder's
-row has none) */
-static void map_delete_status_show(struct widget_instance *description, char const *item, short kind,
-	char const *category, short chosen)
-{
-	struct widget_instance *status = named(description, "map_delete_status", 0);
-	wchar_t wide[MAP_DELETE_TEXT_LENGTH];
-
-	if (!map_delete_about(kind, category, chosen))
-	{
-		/* (another row chosen: the question, or what was done, is over) */
-		map_delete.words[0] = 0;
-		map_delete.asking = FALSE;
-		visible_set(status, FALSE);
-		return;
-	}
-	mods_wide_text(map_delete.words, wide, NUMBEROF(wide));
-	text_set_length(status, wide, MAP_DELETE_TEXT_LENGTH);
-	visible_set(named(description, item, 0), TRUE);
-	visible_set(named(description, "mp_map_right_data", 0), FALSE);
-	visible_set(named(description, "replay_level_right_data", 0), FALSE);
-	visible_set(status, TRUE);
-}
-
-/* MCC has its own catalog, selection state and namespace. Its name and
-description use its reserved display indices; an absent screenshot uses
-the stock unknown-map image without entering the CE picture provider. */
 static struct
 {
 	short first, chosen, folder_first;
@@ -1986,34 +1501,8 @@ static boolean mcc_solo_back(struct widget_instance *list, boolean *widget_delet
 	return TRUE;
 }
 
-/* port: a list whose rows are awaited (a scan or a read on its thread): its
-first row LOADING, the others hidden, and nothing beside it */
-static void list_loading_show(struct widget_instance *list, char const *right_item)
-{
-	struct widget_instance *description = list->parameters.list.extended_description;
-	struct widget_instance *child;
-	short index = 0;
-
-	for (child = list->child; child; child = child->next, index++)
-	{
-		if (index < 1)
-			continue;
-		if (strncmp(child->name, "list_item_", 10))
-			break;
-		child->visible = index == 1;
-		if (index == 1)
-			text_set(named(child, "list_item_text", 0), L"LOADING...");
-		visible_set(named(child, "list_item_arrows", 0), FALSE);
-		visible_set(named(child, "scroll_up_button", 0), FALSE);
-		visible_set(named(child, "scroll_down_button", 0), FALSE);
-	}
-	if (description)
-		visible_set(named(description, right_item, 0), FALSE);
-}
-
-/* a map list's entries of a kind (the Map screen's difficulties aside).
-`category` is the custom folder open, or empty at the top. */
-static short map_kind_count(short kind, short multiplayer_map_count, char const *category)
+/* a map list's entries of a kind (the Map screen's difficulties aside) */
+static short map_kind_count(short kind, short multiplayer_map_count)
 {
 	switch (kind)
 	{
@@ -2022,13 +1511,13 @@ static short map_kind_count(short kind, short multiplayer_map_count, char const 
 	case MAP_KIND_MULTIPLAYER:
 		return xbox_multiplayer_map_count(multiplayer_map_count);
 	case MAP_KIND_CUSTOM_SINGLEPLAYER:
-		return map_browse_count(TRUE, category);
+		return custom_edition_maps_count(TRUE);
 	case MAP_KIND_MCC_SINGLEPLAYER:
 		return mcc_maps_type_count(TRUE);
 	case MAP_KIND_MCC_MULTIPLAYER:
 		return mcc_maps_type_count(FALSE);
 	default:
-		return map_browse_count(FALSE, category);
+		return custom_edition_maps_count(FALSE);
 	}
 }
 
@@ -2071,23 +1560,6 @@ static boolean level_list_initialize(struct widget_instance *list, short control
 	if (!campaign.levels[level].available)
 		level = 0;
 	campaign.shown_level = level;
-	/* (port: the maps' scan on its thread; the levels need none, and are
-	listed meanwhile: level_list_update) */
-	custom_edition_maps_scan_start();
-	level_list.maps_waiting = !custom_edition_maps_scan_poll();
-	if (!level_list.maps_waiting)
-		level_list.map_count = ui_widget_port_multiplayer_maps(&level_list.map_names, &last_used);
-	else
-		level_list.map_count = 0;
-	map_browse_forget();
-	map_import.importing = FALSE;
-	level_list.kind = MAP_KIND_SINGLEPLAYER;
-	level_list.category[0] = 0;
-	level_list.category_entry = 0;
-	level_list.chosen = level;
-	level_list.first = map_kind_first(level, NUMBER_OF_SINGLE_PLAYER_LEVELS);
-	map_kind_set(list, level_list.kind);
-	map_kind_focus(list, level_list.first, level_list.chosen);
 	/* MCC keeps its folder when the difficulty screen recreates this list. */
 	if (level_list.kind == MAP_KIND_MCC_SINGLEPLAYER)
 	{
@@ -2109,7 +1581,8 @@ static void level_row_text(short level, wchar_t *text)
 	string_get("pc\\main_menu\\map_list", campaign.levels[level].available ? level : LEVEL_UNAVAILABLE, text);
 }
 
-static void level_list_custom_text(short entry, wchar_t *text)
+/* "solo map list update" */
+static void level_list_update(struct widget_instance *list)
 {
 	struct widget_instance *description = list->parameters.list.extended_description;
 	short kind = level_list.kind, count, entry;
@@ -2177,13 +1650,13 @@ static boolean difficulty_start(short difficulty, short controller)
 		return campaign_fail();
 	if (mcc_maps_level_campaign(map_name))
 	{
-		campaign_start(map_name, PIN(difficulty, 0, 3), controller, FALSE);
+		campaign_start(map_name, PIN(difficulty, 0, 3), controller);
 		return TRUE;
 	}
 	/* (a campaign level, or a Custom Edition campaign map) */
 	if (!custom_edition_maps_level_campaign(map_name))
 		map_name = main_get_solo_level_name(0);
-	campaign_start(map_name, PIN(difficulty, 0, 3), controller, FALSE);
+	campaign_start(map_name, PIN(difficulty, 0, 3), controller);
 	return TRUE;
 }
 
@@ -4550,22 +4023,10 @@ static boolean mods_save(void)
 	return TRUE;
 }
 
-/* "port mods accept" (A, or Start, on a row): the Switch's and the PS5's
-save and go back, as OK, the north button turning a mod on or off; a
-touchscreen's tap, and the other platforms' A, turn it on or off */
-static boolean mods_accept(struct widget_instance *widget, boolean *widget_deleted)
-{
-#if defined(HALO_SWITCH) || defined(HALO_PS5)
-	mods_save();
-	ui_play_audio_feedback_sound(SOUND_FORWARD);
-	ui_widget_port_go_back(widget);
-	*widget_deleted = TRUE;
-	return TRUE;
-#else
-	(void)widget_deleted;
-	return mods_toggle(widget);
-#endif
-}
+/* ---------- Multiplayer (port/assets/menus' PLAN: Create Game > Internet
+or LAN; Join Game > Server Browser (blank, for now), LAN, Direct Link): the
+Xbox's networking, run by the engine's port entry points
+(ui_widget_event_handler_functions.c) on our lists */
 
 #define MAXIMUM_ADVERTISED_GAMES 9
 #define GAMETYPE_ROWS 10
@@ -4708,12 +4169,6 @@ static struct
 	short gametype_count;
 	/* (those of the bank the list's spinner shows: STANDARD, OPENCE, CUSTOM) */
 	short bank[MAXIMUM_GAMETYPES], bank_count, bank_shown;
-	/* (each gametype's bank, worked out once the list is read: the bank of
-	a saved one is its files on the card, read) */
-	short gametype_banks[MAXIMUM_GAMETYPES];
-	/* the list's gametypes awaited from their thread (gametype_load): the
-	list says LOADING meanwhile */
-	boolean gametypes_waiting;
 	short gametype_first, gametype_chosen;
 	short gametype_frames[MAXIMUM_GAMETYPES];
 	short rules_entry[XBOX_SELECTION_CARDS];
@@ -4929,34 +4384,13 @@ enum
 	MAP_STEP_DIFFICULTIES,
 };
 
-static struct
-{
-	short kind, step;
-	/* hosting over the network, which co-op needs */
-	boolean hosting;
-	/* the multiplayer maps (ui_widget_port_multiplayer_maps): the Xbox's,
-	then the Custom Edition ones */
-	short map_count;
-	short first, chosen;
-	/* the level or Custom Edition campaign map (the kind's entry) whose
-	difficulties are listed */
-	short level;
-	/* the custom folder open, or empty at the top; category_entry is that
-	folder's row, focused on the way out */
-	char category[CUSTOM_EDITION_MAP_CATEGORY_LENGTH];
-	short category_entry;
-	/* port: the maps awaited from their scan's thread
-	(custom_edition_maps_scan_start): the list says LOADING meanwhile */
-	boolean maps_waiting;
-} map_list;
-
 #define SERVER_SETUP_NAME "pc\\main_menu\\multiplayer_type_select\\server_settings\\server_settings_screen"
 
 static short map_step_count(void)
 {
 	if (map_list.step == MAP_STEP_DIFFICULTIES)
 		return NUMBER_OF_GAME_DIFFICULTY_LEVELS;
-	return map_kind_count(map_list.kind, map_list.map_count, map_list.category);
+	return map_kind_count(map_list.kind, map_list.map_count);
 }
 
 /* opens a step at the entry given */
@@ -4979,54 +4413,6 @@ static void map_level_text(short level, wchar_t *text)
 static void map_difficulty_text(short difficulty, wchar_t *text)
 {
 	string_get("pc\\main_menu\\player_profiles_select\\difficulty_names", difficulty, text);
-}
-
-static void map_list_custom_text(short entry, wchar_t *text)
-{
-	map_browse_text(map_list.kind == MAP_KIND_CUSTOM_SINGLEPLAYER, map_list.category, entry, text);
-}
-
-static boolean map_list_custom(void)
-{
-	return map_list.kind == MAP_KIND_CUSTOM_SINGLEPLAYER || map_list.kind == MAP_KIND_CUSTOM_MULTIPLAYER;
-}
-
-/* choosing a folder lists its maps */
-static void map_folder_open(struct widget_instance *list, short entry)
-{
-	boolean campaign = map_list.kind == MAP_KIND_CUSTOM_SINGLEPLAYER;
-	char const *name = map_browse_folder_name(campaign, map_list.category, entry);
-
-	map_list.category_entry = entry;
-	ui_play_audio_feedback_sound(SOUND_FORWARD);
-	csstrncpy(map_list.category, name, sizeof(map_list.category) - 1);
-	map_list.category[sizeof(map_list.category) - 1] = 0;
-	map_browse_forget();
-	map_list.step = MAP_STEP_MAPS;
-	map_list.chosen = 0;
-	map_list.first = 0;
-	map_kind_focus(list, 0, 0);
-}
-
-/* difficulties, then an open folder, back to the list they were chosen
-from. FALSE when Back should leave the screen. */
-static boolean map_folder_back(struct widget_instance *list)
-{
-	short entry;
-
-	if (map_list.step == MAP_STEP_DIFFICULTIES)
-	{
-		map_step_open(list, MAP_STEP_MAPS, map_list.level);
-		return TRUE;
-	}
-	if (!map_list.category[0] || !map_list_custom())
-		return FALSE;
-	entry = map_list.category_entry;
-	map_list.category[0] = 0;
-	map_browse_forget();
-	map_step_open(list, MAP_STEP_MAPS, entry);
-
-	return TRUE;
 }
 
 static struct
@@ -5100,8 +4486,7 @@ static boolean mcc_host_list_choose(struct widget_instance *list, boolean *widge
 }
 
 /* "mp level list initialize": on the multiplayer map used last */
-/* (the maps found: the list on the map used last) */
-static void map_list_open(struct widget_instance *list)
+static boolean map_list_initialize(struct widget_instance *list)
 {
 	char const *const *names;
 	short last_used = 0;
@@ -5111,9 +4496,8 @@ static void map_list_open(struct widget_instance *list)
 	mcc_maps_rescan();
 	csmemset(&mcc_host_list, 0, sizeof(mcc_host_list));
 	mcc_host_list.multiplayer_only = !map_list.hosting;
-	map_list.maps_waiting = FALSE;
-	map_browse_forget();
-	map_import.importing = FALSE;
+	/* (the maps folders looked for again as the list opens) */
+	custom_edition_maps_look_again();
 	map_list.map_count = ui_widget_port_multiplayer_maps(&names, &last_used);
 	map_list.kind = MAP_KIND_MULTIPLAYER;
 	/* (a map's own list uses the combined index and has no format tabs) */
@@ -5127,24 +4511,8 @@ static void map_list_open(struct widget_instance *list)
 	}
 	if (last_used >= xbox_multiplayer_map_count(map_list.map_count))
 	{
-		char const *category;
-		short flat;
-
 		map_list.kind = MAP_KIND_CUSTOM_MULTIPLAYER;
-		flat = (short)(last_used - xbox_multiplayer_map_count(map_list.map_count));
-		category = custom_edition_maps_category(FALSE, flat);
-		last_used = flat;
-		if (category && category[0])
-		{
-			short folder_row = map_browse_find_folder(FALSE, category);
-			short view;
-
-			csstrncpy(map_list.category, category, sizeof(map_list.category) - 1);
-			map_list.category[sizeof(map_list.category) - 1] = 0;
-			map_list.category_entry = folder_row == NONE ? 0 : folder_row;
-			view = map_browse_find(FALSE, map_list.category, flat);
-			last_used = view == NONE ? 0 : view;
-		}
+		last_used -= xbox_multiplayer_map_count(map_list.map_count);
 	}
 	map_step_open(list, MAP_STEP_MAPS, last_used);
 	if (map_kind_mcc(mcc_kind) && (map_list.hosting || mcc_kind == MAP_KIND_MCC_MULTIPLAYER))
@@ -5154,23 +4522,6 @@ static void map_list_open(struct widget_instance *list)
 		mcc_map_browser_open(&mcc_host_browsers[mcc_host_list.campaign], mcc_host_list.campaign);
 		mcc_browser_focus(list, &mcc_host_browsers[mcc_host_list.campaign],
 			&mcc_host_list.first, &mcc_host_list.chosen);
-	}
-}
-
-static boolean map_list_initialize(struct widget_instance *list)
-{
-	map_list.hosting = global_network_game_server_get() != NULL && !network_game_is_splitscreen_local();
-	map_import.importing = FALSE;
-	/* (port: the maps folders looked at, and scanned again if their names
-	have changed, on the scan's thread, the list saying LOADING till it is
-	done: custom_edition_maps.c, map_list_update) */
-	custom_edition_maps_scan_start();
-	if (custom_edition_maps_scan_poll())
-		map_list_open(list);
-	else
-	{
-		map_list.maps_waiting = TRUE;
-		list_loading_show(list, "mp_map_right_item");
 	}
 	return TRUE;
 }
@@ -5251,16 +4602,6 @@ static void map_list_update(struct widget_instance *list)
 		mcc_host_list_update(list);
 		return;
 	}
-	/* (not while a campaign map's difficulties are listed, whose map the
-	new list could move) */
-	if (map_list.step == MAP_STEP_MAPS && map_import_look())
-	{
-		char const *const *names;
-		short last_used;
-
-		map_list.map_count = ui_widget_port_multiplayer_maps(&names, &last_used);
-		map_import_clamp(&map_list.first, &map_list.chosen, map_step_count());
-	}
 	count = map_step_count();
 	if (own_screen)
 	{
@@ -5284,9 +4625,6 @@ static void map_list_update(struct widget_instance *list)
 		visible_set(named(description, "mp_map_right_item", 0), map_list.chosen < count);
 		map_description_show(description, stock != NONE ? stock : 19);
 	}
-	/* (DELETE's words: not about a difficulty's row) */
-	map_delete_status_show(description, "mp_map_right_item", map_list.step == MAP_STEP_DIFFICULTIES ? NONE : kind,
-		map_list.category, map_list.chosen);
 	profile_name_show(description);
 }
 
@@ -5296,34 +4634,19 @@ screen (the gametypes open on TRUE). */
 static boolean map_list_choose(struct widget_instance *list, boolean *widget_deleted)
 {
 	short chosen;
-	boolean custom_campaign;
-	short flat = NONE;
 
-	/* (port: nothing to choose till the maps have come) */
-	if (map_list.maps_waiting)
-		return FALSE;
 	map_list_update(list);
 	chosen = map_list.chosen;
-	custom_campaign = map_list.kind == MAP_KIND_CUSTOM_SINGLEPLAYER;
 
 	if (map_kind_mcc(map_list.kind))
 		return mcc_host_list_choose(list, widget_deleted);
 
 	if (chosen >= map_step_count())
 		return campaign_fail();
-	if (map_list.step == MAP_STEP_MAPS && map_list_custom() &&
-		map_browse_folder(custom_campaign, map_list.category, chosen))
-	{
-		map_folder_open(list, chosen);
-		return FALSE;
-	}
-	if (map_list_custom())
-		flat = map_browse_flat(custom_campaign, map_list.category,
-			map_list.step == MAP_STEP_DIFFICULTIES ? map_list.level : chosen);
 	if (map_list.step == MAP_STEP_DIFFICULTIES)
 	{
 		char const *map_name = map_list.kind == MAP_KIND_SINGLEPLAYER ? main_get_solo_level_name(map_list.level) :
-			custom_map_level_name(map_list.kind, flat);
+			custom_map_level_name(map_list.kind, map_list.level);
 
 		/* the co-op game set up, then Server Setup in the gametypes' place */
 		if (!ui_widget_port_cooperative_level_choose(map_name, chosen))
@@ -5335,7 +4658,7 @@ static boolean map_list_choose(struct widget_instance *list, boolean *widget_del
 	if (map_list.kind == MAP_KIND_MULTIPLAYER)
 		return forge_sidecar_choose_multiplayer_map(chosen);
 	if (map_list.kind == MAP_KIND_CUSTOM_MULTIPLAYER)
-		return forge_sidecar_choose_multiplayer_map((short)(xbox_multiplayer_map_count(map_list.map_count) + flat));
+		return forge_sidecar_choose_multiplayer_map((short)(xbox_multiplayer_map_count(map_list.map_count) + chosen));
 	ui_play_audio_feedback_sound(SOUND_FORWARD);
 	map_list.level = chosen;
 	map_step_open(list, MAP_STEP_DIFFICULTIES, (short)PIN(main_get_difficulty(), 0, NUMBER_OF_GAME_DIFFICULTY_LEVELS - 1));
@@ -5343,7 +4666,7 @@ static boolean map_list_choose(struct widget_instance *list, boolean *widget_del
 }
 
 /* "port map list back" (B on the list): from the difficulties back to the
-level, from a folder back to the folders, else out of the Map screen */
+level, else out of the Map screen */
 static boolean map_list_back(struct widget_instance *list, boolean *widget_deleted)
 {
 	if (map_kind_mcc(map_list.kind) && mcc_host_list.step == MAP_STEP_DIFFICULTIES)
@@ -5363,63 +4686,14 @@ static boolean map_list_back(struct widget_instance *list, boolean *widget_delet
 		return TRUE;
 	}
 	ui_play_audio_feedback_sound(SOUND_BACK);
-	if (map_folder_back(list))
+	if (map_list.step == MAP_STEP_DIFFICULTIES)
+	{
+		map_step_open(list, MAP_STEP_MAPS, map_list.level);
 		return TRUE;
+	}
 	ui_widget_port_go_back(list);
 	*widget_deleted = TRUE;
 	return TRUE;
-}
-
-/* "port map delete" (A on DELETE, or the west face button on a map list):
-the press on New Game's list or the Map screen's, whichever the screen has
-(map_delete_press), its row chosen read first as OK reads it; not while the
-Map screen lists a campaign map's difficulties. Android's alone, as IMPORT
-is: the Switch and the PS5 have no DELETE, and their west button does
-nothing here */
-static boolean map_delete_from(struct widget_instance *widget)
-{
-#if defined(HALO_ANDROID) && !defined(HALO_SWITCH)
-	struct widget_instance *screen = screen_of(widget);
-	struct widget_instance *list;
-
-	if ((list = named(screen, "mp_map_select_list_2", 0)) != NULL)
-	{
-		if (map_list.step != MAP_STEP_MAPS || map_list.maps_waiting)
-			return TRUE;
-		map_list_update(list);
-		map_delete_press(list, map_list.kind, map_list.category, &map_list.first, &map_list.chosen,
-			&map_list.category_entry, &map_list.map_count);
-	}
-	else if ((list = named(screen, "solo_level_select_list", 0)) != NULL)
-	{
-		if (level_list.maps_waiting)
-			return TRUE;
-		level_list_update(list);
-		map_delete_press(list, level_list.kind, level_list.category, &level_list.first, &level_list.chosen,
-			&level_list.category_entry, &level_list.map_count);
-	}
-#else
-	(void)widget;
-#endif
-	return TRUE;
-}
-
-/* port: the screen around a custom map list has no B handler, so this runs
-before that screen closes (ui_widget.c). TRUE steps out of a folder, or the
-Map screen's difficulties, and the screen stays. */
-unsigned char menu_port_back(void *screen)
-{
-	struct widget_instance *widget = screen;
-	struct widget_instance *list;
-
-	list = named(widget, "mp_map_select_list_2", 0);
-	if (list)
-		return map_folder_back(list) ? 1 : 0;
-	list = named(widget, "solo_level_select_list", 0);
-	if (list)
-		return level_folder_back(list) ? 1 : 0;
-
-	return 0;
 }
 
 /* Screens consume B before forwarding events to their list children. */
@@ -6208,29 +5482,12 @@ playlist_profile_get_display_name fills MAX_GAMENAME characters) */
 static void gametype_display_name(long profile_index, wchar_t *text)
 {
 	wchar_t name[MAX_GAMENAME];
-	short index;
 
-	for (index = 0; index < gametype_shown.name_count; index++)
-	{
-		if (gametype_shown.name_profiles[index] == profile_index)
-		{
-			ustrncpy(text, gametype_shown.names[index], ROW_TEXT_LENGTH - 1);
-			text[ROW_TEXT_LENGTH - 1] = 0;
-			return;
-		}
-	}
 	text[0] = 0;
 	if (playlist_profile_get_display_name(profile_index, name))
 	{
 		ustrncpy(text, name, ROW_TEXT_LENGTH - 1);
 		text[ROW_TEXT_LENGTH - 1] = 0;
-	}
-	if (gametype_shown.name_count < MAXIMUM_GAMETYPES)
-	{
-		gametype_shown.name_profiles[gametype_shown.name_count] = profile_index;
-		ustrncpy(gametype_shown.names[gametype_shown.name_count], text, ROW_TEXT_LENGTH - 1);
-		gametype_shown.names[gametype_shown.name_count][ROW_TEXT_LENGTH - 1] = 0;
-		gametype_shown.name_count++;
 	}
 }
 
@@ -6443,15 +5700,14 @@ static void gametype_list_update(struct widget_instance *list)
 	visible_set(named(description, "gametype_right_item", 0), multiplayer.bank_count > 0);
 	if (multiplayer.gametype_chosen < multiplayer.bank_count)
 	{
-		wchar_t text[ROW_TEXT_LENGTH * 2];
-		long profile = multiplayer.gametypes[multiplayer.bank[multiplayer.gametype_chosen]];
-		struct game_variant const *variant = gametype_shown_get(profile);
+		struct game_variant variant;
+		wchar_t text[GAMETYPE_DESCRIPTION_LENGTH];
 
 		gametype_name(multiplayer.gametype_chosen, text);
 		text_set(named(description, "gametype_right_name", 0), text);
-		if (variant)
+		if (playlist_profile_get(multiplayer.gametypes[multiplayer.bank[multiplayer.gametype_chosen]], &variant))
 		{
-			long engine = PIN(variant->game_engine_index, 0, 5);
+			long engine = PIN(variant.game_engine_index, 0, 5);
 
 			if ((widget = named(description, "gametype_right_pic", 0)) != NULL)
 				widget->animation.current_frame_index = gametype_picture_frame(engine);
@@ -6468,9 +5724,6 @@ static boolean gametype_choose(struct widget_instance *list)
 {
 	short scroll;
 
-	/* (port: nothing to choose till the gametypes have come) */
-	if (multiplayer.gametypes_waiting)
-		return TRUE;
 	gametype_list_update(list);
 	/* port: A or a click on a scroll row pages the list; nothing is chosen (FALSE: the screen stays) */
 	scroll = gametype_scroll_focused(list);
@@ -6746,11 +5999,6 @@ static void server_settings_update(struct widget_instance *list)
 		snprintf(text, sizeof(text), "INTERNET PLAY IS OFF (SETTINGS)");
 	else if (!p2p_invite_link(text, sizeof(text)))
 		snprintf(text, sizeof(text), "MADE WHEN THE GAME STARTS");
-#ifdef LINK_PAGE
-	/* (the Switch and the PS5 show the link as a QR code for a phone instead: invite_copy) */
-	else
-		snprintf(text, sizeof(text), "CLICK TO OPEN A QR WITH THE LINK");
-#endif
 	text_field_show(named(list, "invite_value", 0), text, FALSE);
 	{
 		wchar_t type[ROW_TEXT_LENGTH];
@@ -6854,34 +6102,15 @@ static boolean server_name_edit(struct widget_instance *row)
 	return TRUE;
 }
 
-#define INVITE_QR_NAME "pc\\main_menu\\multiplayer_type_select\\server_settings\\invite_qr\\invite_qr_screen"
-
-/* "ss copy invite": the invite link copied; on the Switch and the PS5, whose
-clipboard nothing else reads, its QR code on a screen of its own
-(invite_qr_draw), which only B closes ("ss invite qr back") */
-static boolean invite_copy(struct widget_instance *widget, boolean *widget_deleted)
+/* "ss copy invite" */
+static boolean invite_copy(void)
 {
 	char link[TEXT_FIELD_LENGTH];
 
 	if (!p2p_invite_link(link, sizeof(link)))
 		return campaign_fail();
-#ifdef LINK_PAGE
-	ui_play_audio_feedback_sound(SOUND_FORWARD);
-	return ui_widget_port_open(widget, INVITE_QR_NAME, widget_deleted);
-#else
-	(void)widget;
-	(void)widget_deleted;
 	platform_clipboard_set(link);
 	ui_play_audio_feedback_sound(SOUND_FORWARD);
-	return TRUE;
-#endif
-}
-
-/* "ss invite qr back" (B, the screen's one handler): back to Server Setup */
-static boolean invite_qr_back(struct widget_instance *widget, boolean *widget_deleted)
-{
-	ui_widget_port_go_back(widget);
-	*widget_deleted = TRUE;
 	return TRUE;
 }
 
@@ -7034,10 +6263,6 @@ static void browser_focus(struct widget_instance *list)
 }
 
 static void lobby_browser_begin(void);
-static void lobby_browser_update(struct widget_instance *list);
-static boolean lobby_browser_select(struct widget_instance *widget, short controller, short row,
-	boolean *widget_deleted);
-static void browser_list_show(struct widget_instance *screen, boolean shown);
 
 /* "gamespy screen init": the mode's title and parts; the games' client */
 static boolean browser_initialize(struct widget_instance *screen, struct event_record *event,
@@ -7220,9 +6445,6 @@ wait is longer) */
 join that failed; and before it says nothing answers */
 #define LOBBY_BROWSER_LOOK_TIME 6000
 #define LOBBY_BROWSER_FAILED_TIME 8000
-/* seconds: a clock off by more is wrong (p2p_lobby.c's retained window; the
-Switch's updater says it too, host_update.c) */
-#define LOBBY_BROWSER_CLOCK_TOLERANCE 600
 #define LOBBY_BROWSER_UNREACHABLE_TIME 15000
 /* the longest the line below the rows says it is refreshing */
 #define LOBBY_BROWSER_REFRESH_TIME 10000
@@ -7338,19 +6560,6 @@ struct browser_map_hint
 	unsigned long learned;
 };
 
-/* the columns the d-pad's left and right go through, as they are on the
-screen, left to right (sort_headers' indices: those that sort) */
-static short const sort_columns[] = { 4, 5, 0, 1, 2, 3, 7 };
-
-/* whether an order goes up first: A to Z (names, maps, types) and the lowest
-ping; the others the most first (players, the dedicated servers, a
-password's) */
-static boolean lobby_browser_order_up(short order)
-{
-	return order == P2P_LOBBY_SORT_NAME || order == P2P_LOBBY_SORT_MAP || order == P2P_LOBBY_SORT_TYPE ||
-		order == P2P_LOBBY_SORT_PING;
-}
-
 static struct
 {
 	struct p2p_listing games[LOBBY_BROWSER_GAMES];
@@ -7449,53 +6658,10 @@ static short join_failure_word(char const *reason)
 	return NONE;
 }
 
-/* "3h 12 min", "25 min" */
-static void duration_text(long seconds, wchar_t *text, short size)
-{
-	long minutes = (seconds + 30) / 60;
-
-	if (minutes >= 48 * 60)
-		usnprintf(text, size - 1, L"%ld days", (minutes + 12 * 60) / (24 * 60));
-	else if (minutes >= 60)
-		usnprintf(text, size - 1, L"%ldh %ld min", minutes / 60, minutes % 60);
-	else
-		usnprintf(text, size - 1, L"%ld min", minutes);
-	text[size - 1] = 0;
-}
-
-/* how far this machine's clock is off, if the platform learned it and it is
-wrong (p2p_lobby_clock_offset): positive if it is behind */
-static boolean lobby_browser_clock_wrong(long *offset)
-{
-	return p2p_lobby_clock_offset(offset) &&
-		(*offset > LOBBY_BROWSER_CLOCK_TOLERANCE || *offset < -LOBBY_BROWSER_CLOCK_TOLERANCE);
-}
-
-/* whether the player has been told the clock is wrong: once a run (the
-dialog closing opens the browser again, which would tell them again) */
-static boolean lobby_browser_clock_warned = FALSE;
-
 static void lobby_browser_begin(void)
 {
-	long offset;
 	int reverse;
 
-	/* (a clock that is wrong sees no game: the player told, the first time
-	the browser opens) */
-	if (!lobby_browser_clock_warned && lobby_browser_clock_wrong(&offset))
-	{
-		static wchar_t text[256];
-		wchar_t duration[32];
-
-		duration_text(offset < 0 ? -offset : offset, duration, NUMBEROF(duration));
-		lobby_browser_clock_warned = TRUE;
-		usnprintf(text, NUMBEROF(text) - 1, L"This console's clock is %s %s, no games can be joined. Set the "
-			L"console's date and time in the settings.", duration, offset < 0 ? L"ahead" : L"behind");
-		text[NUMBEROF(text) - 1] = 0;
-		platform_log("menus: the server browser opened with the clock %ld s %s", offset < 0 ? -offset : offset,
-			offset < 0 ? "ahead" : "behind");
-		display_error_text_deferred(text, NONE);
-	}
 	lobby_browser.count = 0;
 	lobby_browser.found = 0;
 	lobby_browser.first = 0;
@@ -7515,7 +6681,6 @@ static void lobby_browser_begin(void)
 	}
 	lobby_browser.order = (short)p2p_lobby_sort_parse(config_string("network.browser_sort"), &reverse);
 	lobby_browser.reverse = reverse != 0;
-	lobby_browser.column = NONE;
 	/* (going on with the join the password screen began) */
 	lobby_browser.joining = multiplayer.mode == _multiplayer_mode_server_browser && lobby_browser.password_joined;
 	lobby_browser.password_joined = FALSE;
@@ -7736,76 +6901,12 @@ static void lobby_browser_focus_row(struct widget_instance *list, short row)
 	}
 }
 
-/* the column titles' arrows: the one the list is sorted by shows the way
-(up: A to Z, or the fewest or lowest first), in white (its bitmaps' second frame: the
-first, blue, is lost on the title's blue) */
-/* the column highlighted: the d-pad's, else the order's */
-static short lobby_browser_column(void)
-{
-	short index;
-
-	if (lobby_browser.column != NONE)
-		return lobby_browser.column;
-	for (index = 0; index < NUMBEROF(sort_columns); index++)
-	{
-		if (sort_headers[sort_columns[index]].order == lobby_browser.order)
-			return index;
-	}
-	return 0;
-}
-
-static void lobby_browser_sort_arrows(struct widget_instance *list)
-{
-	short index;
-	short highlighted = sort_columns[lobby_browser_column()];
-
-	for (index = 0; index < NUMBEROF(sort_headers); index++)
-	{
-		struct widget_instance *header = named(list, sort_headers[index].name, 0);
-		struct widget_instance *arrows = named(header, "header_sort_arrows", 0);
-		short order = sort_headers[index].order;
-		boolean sorted = order != NONE && order == lobby_browser.order;
-		boolean up = lobby_browser_order_up(order) != lobby_browser.reverse;
-		struct widget_instance *up_arrow = named(arrows, "header_sort_up_arrow", 0);
-		struct widget_instance *down_arrow = named(arrows, "header_sort_down_arrow", 0);
-
-		visible_set(arrows, sorted);
-		visible_set(up_arrow, up);
-		visible_set(down_arrow, !up);
-		/* (the column the d-pad highlights as it is, the others dimmed, as
-		the source tab while it has not the focus) */
-		if (header)
-			header->alpha_modifier = index == highlighted ? 1.0f : TAB_UNFOCUSED_ALPHA;
-		if (up_arrow)
-			up_arrow->animation.current_frame_index = 1;
-		if (down_arrow)
-			down_arrow->animation.current_frame_index = 1;
-	}
-}
-
 /* the list and the title, hidden under a panel (their backgrounds let
 them through) */
 static void browser_list_show(struct widget_instance *screen, boolean shown)
 {
-	boolean server_browser = multiplayer.mode == _multiplayer_mode_server_browser;
-
 	visible_set(named(screen, "join_game_items_list", 0), shown);
 	visible_set(named(screen, "header_join_game", 0), shown);
-	/* (the Switch's and the PS5's hints with it, the mode's: under a panel
-	its own buttons are the ones to press; LAN's and Direct Link's join and
-	go back alone) */
-	visible_set(named(screen, "browser_hint_join", 0), shown);
-	visible_set(named(screen, "browser_hint_back", 0), shown);
-	visible_set(named(screen, "browser_hint_refresh", 0), shown && server_browser);
-	visible_set(named(screen, "browser_hint_filters", 0), shown && server_browser);
-	visible_set(named(screen, "browser_hint_mode", 0), shown && server_browser);
-	visible_set(named(screen, "browser_hint_l_switch", 0), shown && server_browser);
-	visible_set(named(screen, "browser_hint_r_switch", 0), shown && server_browser);
-	visible_set(named(screen, "browser_hint_l_ps5", 0), shown && server_browser);
-	visible_set(named(screen, "browser_hint_r_ps5", 0), shown && server_browser);
-	visible_set(named(screen, "browser_hint_sort", 0), shown && server_browser);
-	visible_set(named(screen, "browser_hint_dpad_switch", 0), shown && server_browser);
-	visible_set(named(screen, "browser_hint_dpad_ps5", 0), shown && server_browser);
 }
 
 /* the error panel over the list, with its words (NONE: hidden, the focus
@@ -7886,89 +6987,6 @@ static boolean browser_panel_close(struct widget_instance *widget)
 		return TRUE;
 	}
 	return FALSE;
-}
-
-/* whether the server browser's source tab has the list's focus */
-static boolean list_focused_tab(struct widget_instance *screen)
-{
-	struct widget_instance *list = named(screen, "join_game_items_list", 0);
-
-	return list && list->focused_child && !strcmp(list->focused_child->name + MAX(0,
-		(long)strlen(list->focused_child->name) - 15), "op_browser_mode");
-}
-
-/* the server browser's buttons by the controller's, whatever row has the
-focus (tools/port_settings.py: the north refreshes, the west opens the
-filters, the shoulders change the source tab); nothing while a panel is up
-over the list, a join is under way, or in LAN's and Direct Link's lists */
-static boolean browser_shortcut(struct widget_instance *widget, char const *name)
-{
-	struct widget_instance *screen = screen_of(widget);
-	struct widget_instance *filters = named(screen, "filters_screen", 0);
-	struct widget_instance *panel = named(screen, "gamespy_error_fullscreen", 0);
-
-	if (multiplayer.mode != _multiplayer_mode_server_browser || lobby_browser.joining ||
-		(filters && filters->visible) || (panel && panel->visible))
-	{
-		return TRUE;
-	}
-	/* (the d-pad's left and right on the source tab change it, as its own
-	did: the list takes them from its rows) */
-	if ((!strcmp(name, "port browser column previous") || !strcmp(name, "port browser column next")) &&
-		list_focused_tab(screen))
-	{
-		name = !strcmp(name, "port browser column next") ? "port browser mode next" : "port browser mode previous";
-	}
-	if (!strcmp(name, "port browser column previous") || !strcmp(name, "port browser column next"))
-	{
-		short count = (short)NUMBEROF(sort_columns);
-
-		lobby_browser.column = (short)((lobby_browser_column() + (!strcmp(name, "port browser column next") ? 1 : -1) +
-			count) % count);
-		ui_play_audio_feedback_sound(SOUND_CURSOR);
-		return TRUE;
-	}
-	if (!strcmp(name, "port browser sort decreasing") || !strcmp(name, "port browser sort increasing"))
-	{
-		short order = sort_headers[sort_columns[lobby_browser_column()]].order;
-		/* (an order that goes up first is increasing first: lobby_browser_order_up) */
-		boolean text = lobby_browser_order_up(order);
-		boolean decreasing = !strcmp(name, "port browser sort decreasing");
-		char text_order[32];
-
-		lobby_browser.order = order;
-		lobby_browser.reverse = text == decreasing;
-		p2p_lobby_sort_text(lobby_browser.order, lobby_browser.reverse, text_order, sizeof(text_order));
-		config_write("network.browser_sort", text_order);
-		ui_play_audio_feedback_sound(SOUND_CURSOR);
-		return TRUE;
-	}
-	if (!strcmp(name, "port browser refresh"))
-	{
-		p2p_lobby_refresh();
-		lobby_browser.begin_time = system_milliseconds();
-		ui_play_audio_feedback_sound(SOUND_FORWARD);
-	}
-	else if (!strcmp(name, "port browser filters"))
-	{
-		filters_show(screen, TRUE, FALSE);
-		ui_play_audio_feedback_sound(SOUND_FORWARD);
-	}
-	else
-	{
-		/* (the tab's spinner one way or the other, round; the list's update
-		takes it up: lobby_browser_source) */
-		struct widget_instance *spinner = named(screen, "browser_mode_spinner", 0);
-		struct pc_menu_setting *setting = spinner ? pc_menu_setting_get(spinner->definition_tag_index) : NULL;
-		short step = !strcmp(name, "port browser mode next") ? 1 : -1;
-
-		if (!spinner || !setting || setting->value_count <= 0 || master_list_policy() != _master_listings_both)
-			return TRUE;
-		spinner->parameters.list.selected_index = (short)((spinner->parameters.list.selected_index + step +
-			setting->value_count) % setting->value_count);
-		ui_play_audio_feedback_sound(SOUND_CURSOR);
-	}
-	return TRUE;
 }
 
 /* Filters' help: its row's, for the value shown (the PC version's
@@ -8837,130 +7855,6 @@ static boolean password_screen_edit(struct widget_instance *row, boolean *widget
 	return TRUE;
 }
 
-/* "gamespy screen update": the games' rows (name, map, gametype, players),
-the one chosen's line, the counts over the titles (the PC version's: its
-players, page, servers) */
-static void browser_update(struct widget_instance *list)
-{
-#ifdef LINK_PAGE
-	/* (the link page while Direct Link's page is up: link_page.c) */
-	if (multiplayer.mode == _multiplayer_mode_direct_link)
-		link_page_wanted();
-#endif
-	struct widget_instance *row;
-	struct widget_instance *stats = list->parameters.list.extended_description;
-	short focused = browser_row_index(list->focused_child);
-
-	if (multiplayer.mode == _multiplayer_mode_server_browser)
-	{
-		lobby_browser_update(list);
-		return;
-	}
-	browser_games_read();
-	if (focused != NONE && focused < multiplayer.game_count && !ui_widget_port_hover_focused())
-		multiplayer.game_chosen = focused;
-	for (row = list->child; row; row = row->next)
-	{
-		short index = browser_row_index(row);
-		struct advertised_game *game;
-		wchar_t text[ROW_TEXT_LENGTH];
-		int ping;
-
-		if (index == NONE)
-			continue;
-		row->visible = index < multiplayer.game_count;
-		if (index >= multiplayer.game_count)
-			continue;
-		game = multiplayer.games[index];
-		ustrncpy(text, game->game_name, NUMBEROF(game->game_name) - 1);
-		text[NUMBEROF(game->game_name) - 1] = 0;
-		text_set(named(row, "server_item_server_name", 0), text);
-		game_map_name(game, text);
-		text_set(named(row, "server_item_map", 0), text);
-		text_set(named(row, "server_item_type", 0),
-			game_kind_name(game->engine_type, advertised_game_kind(game), TRUE));
-		usnprintf(text, ROW_TEXT_LENGTH - 1, L"%d/%d", game->player_count, game->maximum_player_count);
-		text_set(named(row, "server_item_players", 0), text);
-		/* (a Direct Link game's host: the tunnel's ping) */
-		ping = multiplayer.mode == _multiplayer_mode_direct_link ? p2p_peer_ping(game->xnaddr + 2) : -1;
-		browser_row_pings[index] = (short)ping;
-		browser_row_marked[index] = browser_row_greyed[index] = FALSE;
-		usnprintf(text, ROW_TEXT_LENGTH - 1, L"%d", ping);
-		text_set(named(row, "server_item_ping", 0), ping >= 0 ? text : advertised_in_progress(game) ? L"LIVE" : L"");
-		visible_set(named(row, "server_item_locked", 0), FALSE);
-		visible_set(named(row, "server_item_dedicated", 0), FALSE);
-		visible_set(named(row, "server_item_classic", 0), FALSE);
-	}
-	{
-		wchar_t text[ROW_TEXT_LENGTH * 2];
-
-		if (multiplayer.mode == _multiplayer_mode_server_browser)
-			text[0] = 0;
-#ifdef LINK_PAGE
-		/* (Direct Link's way in: the link page, on the local network, and its QR code above this line) */
-		else if (multiplayer.mode == _multiplayer_mode_direct_link && !multiplayer.game_count)
-		{
-			if (link_page_address()[0])
-			{
-				wchar_t address[64];
-				short index;
-
-				for (index = 0; index < NUMBEROF(address) - 1 && link_page_address()[index]; index++)
-					address[index] = (wchar_t)link_page_address()[index];
-				address[index] = 0;
-				usnprintf(text, NUMBEROF(text) - 1, L"Scan with your phone, or open %s",
-					address);
-			}
-			else if (!config_boolean("network.link_page"))
-				usnprintf(text, NUMBEROF(text) - 1, L"%s", L"The link page is off (network.link_page in config.toml)");
-#ifdef HALO_PS5
-			else
-				usnprintf(text, NUMBEROF(text) - 1, L"%s", L"Connect the PS5 to a network to send it an invite link");
-#else
-			else
-				usnprintf(text, NUMBEROF(text) - 1, L"%s", L"Connect the Switch to a network to send it an invite link");
-#endif
-		}
-#endif
-		else if (!multiplayer.game_count)
-		{
-			usnprintf(text, NUMBEROF(text) - 1, L"%s", multiplayer.mode == _multiplayer_mode_direct_link ?
-				L"Copy an invite link and PASTE LINK, or accept a Discord invite" :
-				L"Looking for games on your LAN...");
-		}
-		else
-		{
-			struct advertised_game *game = multiplayer.games[multiplayer.game_chosen];
-
-			usnprintf(text, NUMBEROF(text) - 1, L"%d players of %d, on %d machines%s", game->player_count,
-				game->maximum_player_count, game->machine_count, advertised_in_progress(game) ? L": under way" : L"");
-		}
-		text[NUMBEROF(text) - 1] = 0;
-		text_set_length(named(list, "ticker_player_info", 0), text, TICKER_TEXT_LENGTH);
-		text_set_length(named(list, "ticker_rules_info", 0), L"", TICKER_TEXT_LENGTH);
-	}
-	if (stats)
-	{
-		wchar_t label[ROW_TEXT_LENGTH], text[ROW_TEXT_LENGTH];
-		long players = 0;
-		short index;
-
-		for (index = 0; index < multiplayer.game_count; index++)
-			players += multiplayer.games[index]->player_count;
-		string_get(JOIN_GAME_LABELS, _join_game_label_players, label);
-		usnprintf(text, ROW_TEXT_LENGTH - 1, L"%s %ld", label, players);
-		text_set(named(stats, "player_count_label", 0), text);
-		/* (one page: the list holds every game found) */
-		string_get(JOIN_GAME_LABELS, _join_game_label_page, label);
-		usnprintf(text, ROW_TEXT_LENGTH - 1, L"%s 1/1", label);
-		text_set(named(stats, "page_count_label", 0), text);
-		string_get(JOIN_GAME_LABELS, _join_game_label_servers, label);
-		usnprintf(text, ROW_TEXT_LENGTH - 1, L"%s %d", label, multiplayer.game_count);
-		text_set(named(stats, "server_count_label", 0), text);
-	}
-	browser_focus(list, browser_chosen_row());
-}
-
 /* ---- the LAN browser's Connect by IP prompt */
 
 static struct
@@ -9437,474 +8331,6 @@ short menu_map_display_index(char const *map_name)
 			return index;
 	}
 	return NONE;
-}
-
-
-/* ---------- the main menu's news
-
-The latest release's notes (tools/embed_assets.py's news_text: the newest
-Build N commit's message), or once they come the build's own release's notes
-from GitHub (news_fetch), in a window the main menu's X opens (the west face
-button: Y on a Switch, Square on a PS5; tools/port_settings.py's
-_news_screen), on the main menu alone. The notes are wrapped to the window's
-lines, measured in the font they are drawn in once one has been drawn
-(menu_functions_text_box_drawn), and shown NEWS_ROWS lines at a time from the
-top line, which up and down move a line and left and right a page; B, Back
-or X close it. */
-
-/* (tools/embed_assets.py's: the notes, ASCII ending in a NUL, and their size) */
-extern const unsigned int halo_news_words[];
-extern const unsigned int halo_news_size;
-/* (and the settings' Credits, port/assets/credits.txt) */
-extern const unsigned int halo_credits_words[];
-
-/* the window's rows (port_settings.py's NEWS_ROWS), the most wrapped lines
-kept, and the longest */
-#define NEWS_ROWS 12
-#define NEWS_MAXIMUM_LINES 512
-#define NEWS_LINE_LENGTH 128
-/* the characters a line holds until its font is known */
-#define NEWS_LINE_CHARACTERS 80
-
-/* a window of wrapped text, a row at a time: the news's, and Credits' */
-struct news_window
-{
-	/* the wrapped lines, and the font and width they were wrapped to (NONE
-	before one was drawn) */
-	char lines[NEWS_MAXIMUM_LINES][NEWS_LINE_LENGTH];
-	long count;
-	long wrapped_font;
-	short wrapped_width;
-	/* the rows' font and width as last drawn */
-	long font;
-	short width;
-	/* the top line shown */
-	long first;
-	/* the title: the release's (its first line) */
-	char title[64];
-};
-
-static struct news_window news_screen = { { { 0 } }, 0, NONE, 0, NONE, 0, 0, { 0 } };
-static struct news_window credits_screen = { { { 0 } }, 0, NONE, 0, NONE, 0, 0, { 0 } };
-
-/* the build's own release notes, asked of GitHub the first time the window
-opens, on a thread of its own (news_fetch_main): the release named after the
-build's number (build-<number>) of the repository it was made from
-(main_build_identity), whose notes are what its build embeds, but a build
-made where its checkout's history could not be read (a container's) embeds
-none. Shown, once they come, in place of the embedded notes; a local build
-(no number), or no answer, keeps those */
-#define NEWS_FETCH_MAXIMUM (64 * 1024)
-static struct
-{
-	pthread_mutex_t lock;
-	boolean started;
-	/* asked, and answered or not */
-	boolean done;
-	/* the release's notes in ASCII (news_ascii), NULL until they come or if
-	they do not; and whether the window has wrapped them */
-	char *text;
-	boolean wrapped;
-} news_fetch = { PTHREAD_MUTEX_INITIALIZER, FALSE, FALSE, NULL, FALSE };
-
-void main_build_identity(long *number, char *flavor, size_t flavor_size, char *repository, size_t repository_size,
-	char *version, size_t version_size);
-
-/* UTF-8 text as the embedded notes are made (tools/embed_assets.py's
-news_text): its typographic quotes, dashes and the rest as their ASCII,
-any other character '?', no carriage returns, and the trailing lines of
-trailers (Co-Authored-By...) left out; malloc's, NULL without memory */
-static char *news_ascii(char const *text)
-{
-	static struct
-	{
-		unsigned long code;
-		char const *ascii;
-	} const drawn[] = {
-		{ 0x2018, "'" }, { 0x2019, "'" }, { 0x201C, "\"" }, { 0x201D, "\"" }, { 0x2013, "-" }, { 0x2014, "-" },
-		{ 0x2026, "..." }, { 0x00A0, " " }, { 0x2192, "->" }, { 0x00B7, "-" },
-	};
-	size_t length = strlen(text);
-	char *ascii = malloc(length * 3 + 1);
-	char *out = ascii;
-	unsigned char const *in = (unsigned char const *)text;
-
-	if (!ascii)
-		return NULL;
-	while (*in)
-	{
-		unsigned long code = *in;
-		long extra = code >= 0xF0 ? 3 : code >= 0xE0 ? 2 : code >= 0xC0 ? 1 : 0;
-		long index;
-
-		if (code >= 0x80)
-		{
-			code &= extra == 3 ? 0x07 : extra == 2 ? 0x0F : 0x1F;
-			for (in++; extra > 0 && (*in & 0xC0) == 0x80; extra--, in++)
-				code = code << 6 | (*in & 0x3F);
-			for (index = 0; index < (long)NUMBEROF(drawn); index++)
-			{
-				if (drawn[index].code == code)
-					break;
-			}
-			if (index < (long)NUMBEROF(drawn))
-			{
-				strcpy(out, drawn[index].ascii);
-				out += strlen(drawn[index].ascii);
-			}
-			else
-				*out++ = '?';
-			continue;
-		}
-		in++;
-		if (code == '\r')
-			continue;
-		*out++ = (char)(code == '\n' || (code >= ' ' && code < 0x7F) ? code : '?');
-	}
-	*out = 0;
-	/* (the trailers at the end, "Name: value" lines, and the blank lines) */
-	for (;;)
-	{
-		char *last = strrchr(ascii, '\n');
-		char *line = last ? last + 1 : ascii;
-		char *colon = strstr(line, ": ");
-		char const *name;
-
-		for (name = line; name < colon && (isalpha((unsigned char)*name) || *name == '-'); name++)
-			;
-		if (*line && !(colon && name == colon && colon > line))
-			break;
-		if (!last)
-		{
-			*ascii = 0;
-			break;
-		}
-		*last = 0;
-	}
-	return ascii;
-}
-
-static void *news_fetch_main(void *argument)
-{
-	long number;
-	char flavor[32];
-	char repository[128];
-	char version[128];
-	char url[256];
-	char *notes = NULL;
-
-	(void)argument;
-	main_build_identity(&number, flavor, sizeof(flavor), repository, sizeof(repository), version, sizeof(version));
-	if (number > 0 && repository[0])
-	{
-		int status = 0;
-		char *body = NULL;
-		unsigned long size = 0;
-
-		snprintf(url, sizeof(url), "https://api.github.com/repos/%s/releases/tags/build-%ld", repository, number);
-		if (master_list_https_get(url, &status, &body, &size) && status == 200 && size < 4 * 1024 * 1024)
-		{
-			struct server_json_document document;
-
-			if (server_json_parse(&document, body, (int)size, 16))
-			{
-				int token = server_json_member(&document, 0, "body");
-				char *raw = malloc(NEWS_FETCH_MAXIMUM);
-
-				if (token >= 0 && raw && server_json_get_string(&document, token, raw, NEWS_FETCH_MAXIMUM) && raw[0])
-				{
-					/* (the build's commit message alone: the release workflow puts
-					where it came from after it, .github/workflows/build.yml's
-					"Commit: <link>", "Build: <link>" and a line about the builds) */
-					char *after = NULL;
-					char *found;
-
-					for (found = strstr(raw, "\nCommit: https://"); found; found = strstr(found + 1, "\nCommit: https://"))
-						after = found;
-					if (after)
-						*after = 0;
-					notes = news_ascii(raw);
-				}
-				free(raw);
-				server_json_document_free(&document);
-			}
-		}
-		platform_log("news: build %ld's notes from %s: %s (%d)", number, repository,
-			notes ? "shown" : "none, the build's own kept", status);
-		/* (the C library's: this unit's free is the game's allocator's) */
-		master_list_https_free(body);
-	}
-	pthread_mutex_lock(&news_fetch.lock);
-	news_fetch.text = notes && notes[0] ? notes : NULL;
-	if (notes && !notes[0])
-		free(notes);
-	news_fetch.done = TRUE;
-	pthread_mutex_unlock(&news_fetch.lock);
-	return NULL;
-}
-
-/* the notes as text: the release's, once they have come (news_fetch), else
-the build's own */
-static char const *news_text(void)
-{
-	char const *text;
-
-	pthread_mutex_lock(&news_fetch.lock);
-	text = news_fetch.text ? news_fetch.text : (char const *)halo_news_words;
-	pthread_mutex_unlock(&news_fetch.lock);
-	return text;
-}
-
-/* whether `count` characters of text fit across a row */
-static boolean news_fits(struct news_window const *window, char const *text, long count)
-{
-	static real_argb_color const white = { 1.0f, 1.0f, 1.0f, 1.0f };
-	wchar_t wide[NEWS_LINE_LENGTH];
-	rectangle2d bounds, text_bounds, cursor;
-	long index;
-
-	if (count >= NEWS_LINE_LENGTH)
-		return FALSE;
-	if (window->font == NONE || window->width <= 0)
-		return count <= NEWS_LINE_CHARACTERS;
-	for (index = 0; index < count; index++)
-		wide[index] = (wchar_t)(unsigned char)text[index];
-	wide[count] = 0;
-	bounds.x0 = 0;
-	bounds.y0 = 0;
-	bounds.x1 = 0x3FFF;
-	bounds.y1 = 480;
-	draw_string_set_draw_mode(window->font, NONE, 0, 0, &white);
-	draw_unicode_string_compute_bounds(&bounds, wide, &text_bounds, &cursor);
-	return MAX(text_bounds.x1, cursor.x0) - bounds.x0 <= window->width - MOD_TEXT_MARGIN;
-}
-
-static void news_add_line(struct news_window *window, char const *text, long count)
-{
-	if (window->count >= NEWS_MAXIMUM_LINES)
-		return;
-	count = MIN(count, NEWS_LINE_LENGTH - 1);
-	memcpy(window->lines[window->count], text, (size_t)count);
-	window->lines[window->count][count] = 0;
-	window->count++;
-}
-
-/* the text wrapped to the rows: its first line the title, each other a
-paragraph wrapped at its spaces, a list item's ("- ...") lines after its
-first indented under its text */
-static void news_wrap(struct news_window *window, char const *text)
-{
-	char const *end = text + strlen(text);
-	char const *line_end;
-	boolean first = TRUE;
-
-	window->count = 0;
-	window->title[0] = 0;
-	window->wrapped_font = window->font;
-	window->wrapped_width = window->width;
-	for (; text < end; text = line_end + (line_end < end))
-	{
-		char const *paragraph = text;
-		char indent[3] = "";
-		long indent_length = 0;
-
-		line_end = memchr(text, '\n', (size_t)(end - text));
-		if (!line_end)
-			line_end = end;
-		if (first)
-		{
-			long length = MIN((long)(line_end - text), (long)sizeof(window->title) - 1);
-
-			memcpy(window->title, text, (size_t)length);
-			window->title[length] = 0;
-			first = FALSE;
-			continue;
-		}
-		/* (the blank line after the title) */
-		if (!window->count && line_end == text)
-			continue;
-		if (line_end == text)
-		{
-			news_add_line(window, "", 0);
-			continue;
-		}
-		while (paragraph < line_end)
-		{
-			char line[NEWS_LINE_LENGTH];
-			long room = NEWS_LINE_LENGTH - 1 - indent_length;
-			long length = MIN((long)(line_end - paragraph), room);
-			long cut = length;
-
-			memcpy(line, indent, (size_t)indent_length);
-			memcpy(line + indent_length, paragraph, (size_t)length);
-			/* (as much as fits, cut at a space when there is one) */
-			while (cut > 1 && !news_fits(window, line, indent_length + cut))
-			{
-				long space = cut - 1;
-
-				while (space > 0 && paragraph[space] != ' ')
-					space--;
-				cut = space > 0 ? space : cut - 1;
-			}
-			news_add_line(window, line, indent_length + cut);
-			if (!indent_length && paragraph == text && paragraph[0] == '-' && paragraph[1] == ' ')
-			{
-				strcpy(indent, "  ");
-				indent_length = 2;
-			}
-			paragraph += cut;
-			while (paragraph < line_end && *paragraph == ' ')
-				paragraph++;
-		}
-	}
-}
-
-/* the top line, kept within the lines */
-static void news_scroll(struct news_window *window, long by)
-{
-	long last = MAX(0, window->count - NEWS_ROWS);
-
-	window->first = PIN(window->first + by, 0, last);
-}
-
-/* a window's rows, the widgets named line, from its top line */
-static void news_rows_update(struct widget_instance *screen, struct news_window const *window, char const *line_name)
-{
-	wchar_t text[NEWS_LINE_LENGTH];
-	long row;
-
-	for (row = 0; row < NEWS_ROWS; row++)
-	{
-		struct widget_instance *line = named(screen, line_name, row);
-		long index = window->first + row;
-		long character;
-
-		if (!line)
-			continue;
-		text[0] = 0;
-		if (index < window->count)
-		{
-			for (character = 0; window->lines[index][character] && character < NEWS_LINE_LENGTH - 1; character++)
-				text[character] = (wchar_t)(unsigned char)window->lines[index][character];
-			text[character] = 0;
-		}
-		text_set_length(line, text, NEWS_LINE_LENGTH);
-	}
-}
-
-/* "port news init" */
-static boolean news_initialize(void)
-{
-	/* (the release's notes asked for, the first time: news_fetch) */
-	if (!news_fetch.started)
-	{
-		pthread_t thread;
-
-		news_fetch.started = TRUE;
-		if (pthread_create(&thread, NULL, news_fetch_main, NULL) == 0)
-			pthread_detach(thread);
-		else
-			news_fetch.done = TRUE;
-	}
-	news_screen.first = 0;
-	news_wrap(&news_screen, news_text());
-	return TRUE;
-}
-
-/* "port news update": wrapped again once the rows' font is known, then the
-rows, the title and the footer from the top line */
-static void news_update(struct widget_instance *screen)
-{
-	wchar_t text[NEWS_LINE_LENGTH];
-	long row;
-
-	/* (the release's notes come: wrapped in place of the build's own) */
-	{
-		boolean came;
-
-		pthread_mutex_lock(&news_fetch.lock);
-		came = news_fetch.text && !news_fetch.wrapped;
-		news_fetch.wrapped |= came;
-		pthread_mutex_unlock(&news_fetch.lock);
-		if (came)
-		{
-			news_screen.first = 0;
-			news_screen.wrapped_font = NONE;
-		}
-	}
-	if (news_screen.font != news_screen.wrapped_font || news_screen.width != news_screen.wrapped_width)
-	{
-		news_wrap(&news_screen, news_text());
-		news_scroll(&news_screen, 0);
-	}
-	news_rows_update(screen, &news_screen, "news_line");
-	{
-		char title[96];
-
-		if (news_screen.title[0])
-			snprintf(title, sizeof(title), "NEWS: %s", news_screen.title);
-		else
-			snprintf(title, sizeof(title), "NEWS");
-		for (row = 0; title[row] && row < (long)NUMBEROF(text) - 1; row++)
-			text[row] = (wchar_t)toupper((unsigned char)title[row]);
-		text[row] = 0;
-		text_set(named(screen, "news_title", 0), text);
-	}
-	/* (the scroll arrows and "Scroll" while there is more than the panel
-	holds) */
-	{
-		boolean scrolls = news_screen.count > NEWS_ROWS;
-
-		visible_set(named(screen, "dpad_up_butn_news", 0), scrolls);
-		visible_set(named(screen, "dpad_down_butn_news", 0), scrolls);
-		visible_set(named(screen, "news_scroll_text", 0), scrolls);
-	}
-	if (!news_screen.count)
-	{
-		boolean asking;
-
-		pthread_mutex_lock(&news_fetch.lock);
-		asking = news_fetch.started && !news_fetch.done;
-		pthread_mutex_unlock(&news_fetch.lock);
-		text_set_length(named(screen, "news_line", 0), asking ? L"Getting the news..." : L"No news in this build.",
-			NEWS_LINE_LENGTH);
-	}
-}
-
-/* "port credits init" */
-static boolean credits_initialize(void)
-{
-	credits_screen.first = 0;
-	news_wrap(&credits_screen, (char const *)halo_credits_words);
-	return TRUE;
-}
-
-/* "port credits update": wrapped again once the rows' font is known, then
-the rows and the title */
-static void credits_update(struct widget_instance *screen)
-{
-	wchar_t text[NEWS_LINE_LENGTH];
-	long index;
-
-	if (credits_screen.font != credits_screen.wrapped_font || credits_screen.width != credits_screen.wrapped_width)
-	{
-		news_wrap(&credits_screen, (char const *)halo_credits_words);
-		news_scroll(&credits_screen, 0);
-	}
-	news_rows_update(screen, &credits_screen, "credits_line");
-	for (index = 0; credits_screen.title[index] && index < (long)NUMBEROF(text) - 1; index++)
-		text[index] = (wchar_t)(unsigned char)credits_screen.title[index];
-	text[index] = 0;
-	text_set(named(screen, "credits_title", 0), text);
-}
-
-/* "port news close" (B, Back, X) and "port credits close" (B, Back): back to
-where it was opened from */
-static boolean news_close(struct widget_instance *widget, boolean *widget_deleted)
-{
-	ui_widget_port_go_back(widget);
-	*widget_deleted = TRUE;
-	return TRUE;
 }
 
 /* the publisher line in the lobby's small font */
@@ -10474,10 +8900,491 @@ boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d co
 static boolean map_vote_draw(struct widget_instance *widget, rectangle2d const *bounds);
 static void lobby_draw(struct widget_instance *surface, rectangle2d const *bounds);
 
+/* ---------- the main menu's news
+
+The latest release's notes (tools/embed_assets.py's news_text: the newest
+Build N commit's message), or once they come the build's own release's notes
+from GitHub (news_fetch), in a window the main menu's X opens (the west face
+button: Y on a Switch, Square on a PS5; tools/port_settings.py's
+_news_screen), on the main menu alone. The notes are wrapped to the window's
+lines, measured in the font they are drawn in once one has been drawn
+(menu_functions_text_box_drawn), and shown NEWS_ROWS lines at a time from the
+top line, which up and down move a line and left and right a page; B, Back
+or X close it. */
+
+/* (tools/embed_assets.py's: the notes, ASCII ending in a NUL, and their size) */
+extern const unsigned int halo_news_words[];
+extern const unsigned int halo_news_size;
+/* (and the settings' Credits, port/assets/credits.txt) */
+extern const unsigned int halo_credits_words[];
+
+/* the window's rows (port_settings.py's NEWS_ROWS), the most wrapped lines
+kept, and the longest */
+#define NEWS_ROWS 12
+#define NEWS_MAXIMUM_LINES 512
+#define NEWS_LINE_LENGTH 128
+/* the characters a line holds until its font is known */
+#define NEWS_LINE_CHARACTERS 80
+
+/* a window of wrapped text, a row at a time: the news's, and Credits' */
+struct news_window
+{
+	/* the wrapped lines, and the font and width they were wrapped to (NONE
+	before one was drawn) */
+	char lines[NEWS_MAXIMUM_LINES][NEWS_LINE_LENGTH];
+	long count;
+	long wrapped_font;
+	short wrapped_width;
+	/* the rows' font and width as last drawn */
+	long font;
+	short width;
+	/* the top line shown */
+	long first;
+	/* the title: the release's (its first line) */
+	char title[64];
+};
+
+static struct news_window news_screen = { { { 0 } }, 0, NONE, 0, NONE, 0, 0, { 0 } };
+static struct news_window credits_screen = { { { 0 } }, 0, NONE, 0, NONE, 0, 0, { 0 } };
+
+/* the build's own release notes, asked of GitHub the first time the window
+opens, on a thread of its own (news_fetch_main): the release named after the
+build's number (build-<number>) of the repository it was made from
+(main_build_identity), whose notes are what its build embeds, but a build
+made where its checkout's history could not be read (a container's) embeds
+none. Shown, once they come, in place of the embedded notes; a local build
+(no number), or no answer, keeps those */
+#define NEWS_FETCH_MAXIMUM (64 * 1024)
+static struct
+{
+	pthread_mutex_t lock;
+	boolean started;
+	/* asked, and answered or not */
+	boolean done;
+	/* the release's notes in ASCII (news_ascii), NULL until they come or if
+	they do not; and whether the window has wrapped them */
+	char *text;
+	boolean wrapped;
+} news_fetch = { PTHREAD_MUTEX_INITIALIZER, FALSE, FALSE, NULL, FALSE };
+
+void main_build_identity(long *number, char *flavor, size_t flavor_size, char *repository, size_t repository_size,
+	char *version, size_t version_size);
+
+/* UTF-8 text as the embedded notes are made (tools/embed_assets.py's
+news_text): its typographic quotes, dashes and the rest as their ASCII,
+any other character '?', no carriage returns, and the trailing lines of
+trailers (Co-Authored-By...) left out; malloc's, NULL without memory */
+static char *news_ascii(char const *text)
+{
+	static struct
+	{
+		unsigned long code;
+		char const *ascii;
+	} const drawn[] = {
+		{ 0x2018, "'" }, { 0x2019, "'" }, { 0x201C, "\"" }, { 0x201D, "\"" }, { 0x2013, "-" }, { 0x2014, "-" },
+		{ 0x2026, "..." }, { 0x00A0, " " }, { 0x2192, "->" }, { 0x00B7, "-" },
+	};
+	size_t length = strlen(text);
+	char *ascii = malloc(length * 3 + 1);
+	char *out = ascii;
+	unsigned char const *in = (unsigned char const *)text;
+
+	if (!ascii)
+		return NULL;
+	while (*in)
+	{
+		unsigned long code = *in;
+		long extra = code >= 0xF0 ? 3 : code >= 0xE0 ? 2 : code >= 0xC0 ? 1 : 0;
+		long index;
+
+		if (code >= 0x80)
+		{
+			code &= extra == 3 ? 0x07 : extra == 2 ? 0x0F : 0x1F;
+			for (in++; extra > 0 && (*in & 0xC0) == 0x80; extra--, in++)
+				code = code << 6 | (*in & 0x3F);
+			for (index = 0; index < (long)NUMBEROF(drawn); index++)
+			{
+				if (drawn[index].code == code)
+					break;
+			}
+			if (index < (long)NUMBEROF(drawn))
+			{
+				strcpy(out, drawn[index].ascii);
+				out += strlen(drawn[index].ascii);
+			}
+			else
+				*out++ = '?';
+			continue;
+		}
+		in++;
+		if (code == '\r')
+			continue;
+		*out++ = (char)(code == '\n' || (code >= ' ' && code < 0x7F) ? code : '?');
+	}
+	*out = 0;
+	/* (the trailers at the end, "Name: value" lines, and the blank lines) */
+	for (;;)
+	{
+		char *last = strrchr(ascii, '\n');
+		char *line = last ? last + 1 : ascii;
+		char *colon = strstr(line, ": ");
+		char const *name;
+
+		for (name = line; name < colon && (isalpha((unsigned char)*name) || *name == '-'); name++)
+			;
+		if (*line && !(colon && name == colon && colon > line))
+			break;
+		if (!last)
+		{
+			*ascii = 0;
+			break;
+		}
+		*last = 0;
+	}
+	return ascii;
+}
+
+static void *news_fetch_main(void *argument)
+{
+	long number;
+	char flavor[32];
+	char repository[128];
+	char version[128];
+	char url[256];
+	char *notes = NULL;
+
+	(void)argument;
+	main_build_identity(&number, flavor, sizeof(flavor), repository, sizeof(repository), version, sizeof(version));
+	if (number > 0 && repository[0])
+	{
+		int status = 0;
+		char *body = NULL;
+		unsigned long size = 0;
+
+		snprintf(url, sizeof(url), "https://api.github.com/repos/%s/releases/tags/build-%ld", repository, number);
+		if (master_list_https_get(url, &status, &body, &size) && status == 200 && size < 4 * 1024 * 1024)
+		{
+			struct server_json_document document;
+
+			if (server_json_parse(&document, body, (int)size, 16))
+			{
+				int token = server_json_member(&document, 0, "body");
+				char *raw = malloc(NEWS_FETCH_MAXIMUM);
+
+				if (token >= 0 && raw && server_json_get_string(&document, token, raw, NEWS_FETCH_MAXIMUM) && raw[0])
+				{
+					/* (the build's commit message alone: the release workflow puts
+					where it came from after it, .github/workflows/build.yml's
+					"Commit: <link>", "Build: <link>" and a line about the builds) */
+					char *after = NULL;
+					char *found;
+
+					for (found = strstr(raw, "\nCommit: https://"); found; found = strstr(found + 1, "\nCommit: https://"))
+						after = found;
+					if (after)
+						*after = 0;
+					notes = news_ascii(raw);
+				}
+				free(raw);
+				server_json_document_free(&document);
+			}
+		}
+		platform_log("news: build %ld's notes from %s: %s (%d)", number, repository,
+			notes ? "shown" : "none, the build's own kept", status);
+		/* (the C library's: this unit's free is the game's allocator's) */
+		master_list_https_free(body);
+	}
+	pthread_mutex_lock(&news_fetch.lock);
+	news_fetch.text = notes && notes[0] ? notes : NULL;
+	if (notes && !notes[0])
+		free(notes);
+	news_fetch.done = TRUE;
+	pthread_mutex_unlock(&news_fetch.lock);
+	return NULL;
+}
+
+/* the notes as text: the release's, once they have come (news_fetch), else
+the build's own */
+static char const *news_text(void)
+{
+	char const *text;
+
+	pthread_mutex_lock(&news_fetch.lock);
+	text = news_fetch.text ? news_fetch.text : (char const *)halo_news_words;
+	pthread_mutex_unlock(&news_fetch.lock);
+	return text;
+}
+
+/* whether `count` characters of text fit across a row */
+static boolean news_fits(struct news_window const *window, char const *text, long count)
+{
+	static real_argb_color const white = { 1.0f, 1.0f, 1.0f, 1.0f };
+	wchar_t wide[NEWS_LINE_LENGTH];
+	rectangle2d bounds, text_bounds, cursor;
+	long index;
+
+	if (count >= NEWS_LINE_LENGTH)
+		return FALSE;
+	if (window->font == NONE || window->width <= 0)
+		return count <= NEWS_LINE_CHARACTERS;
+	for (index = 0; index < count; index++)
+		wide[index] = (wchar_t)(unsigned char)text[index];
+	wide[count] = 0;
+	bounds.x0 = 0;
+	bounds.y0 = 0;
+	bounds.x1 = 0x3FFF;
+	bounds.y1 = 480;
+	draw_string_set_draw_mode(window->font, NONE, 0, 0, &white);
+	draw_unicode_string_compute_bounds(&bounds, wide, &text_bounds, &cursor);
+	return MAX(text_bounds.x1, cursor.x0) - bounds.x0 <= window->width - MOD_TEXT_MARGIN;
+}
+
+static void news_add_line(struct news_window *window, char const *text, long count)
+{
+	if (window->count >= NEWS_MAXIMUM_LINES)
+		return;
+	count = MIN(count, NEWS_LINE_LENGTH - 1);
+	memcpy(window->lines[window->count], text, (size_t)count);
+	window->lines[window->count][count] = 0;
+	window->count++;
+}
+
+/* the text wrapped to the rows: its first line the title, each other a
+paragraph wrapped at its spaces, a list item's ("- ...") lines after its
+first indented under its text */
+static void news_wrap(struct news_window *window, char const *text)
+{
+	char const *end = text + strlen(text);
+	char const *line_end;
+	boolean first = TRUE;
+
+	window->count = 0;
+	window->title[0] = 0;
+	window->wrapped_font = window->font;
+	window->wrapped_width = window->width;
+	for (; text < end; text = line_end + (line_end < end))
+	{
+		char const *paragraph = text;
+		char indent[3] = "";
+		long indent_length = 0;
+
+		line_end = memchr(text, '\n', (size_t)(end - text));
+		if (!line_end)
+			line_end = end;
+		if (first)
+		{
+			long length = MIN((long)(line_end - text), (long)sizeof(window->title) - 1);
+
+			memcpy(window->title, text, (size_t)length);
+			window->title[length] = 0;
+			first = FALSE;
+			continue;
+		}
+		/* (the blank line after the title) */
+		if (!window->count && line_end == text)
+			continue;
+		if (line_end == text)
+		{
+			news_add_line(window, "", 0);
+			continue;
+		}
+		while (paragraph < line_end)
+		{
+			char line[NEWS_LINE_LENGTH];
+			long room = NEWS_LINE_LENGTH - 1 - indent_length;
+			long length = MIN((long)(line_end - paragraph), room);
+			long cut = length;
+
+			memcpy(line, indent, (size_t)indent_length);
+			memcpy(line + indent_length, paragraph, (size_t)length);
+			/* (as much as fits, cut at a space when there is one) */
+			while (cut > 1 && !news_fits(window, line, indent_length + cut))
+			{
+				long space = cut - 1;
+
+				while (space > 0 && paragraph[space] != ' ')
+					space--;
+				cut = space > 0 ? space : cut - 1;
+			}
+			news_add_line(window, line, indent_length + cut);
+			if (!indent_length && paragraph == text && paragraph[0] == '-' && paragraph[1] == ' ')
+			{
+				strcpy(indent, "  ");
+				indent_length = 2;
+			}
+			paragraph += cut;
+			while (paragraph < line_end && *paragraph == ' ')
+				paragraph++;
+		}
+	}
+}
+
+/* the top line, kept within the lines */
+static void news_scroll(struct news_window *window, long by)
+{
+	long last = MAX(0, window->count - NEWS_ROWS);
+
+	window->first = PIN(window->first + by, 0, last);
+}
+
+/* a window's rows, the widgets named line, from its top line */
+static void news_rows_update(struct widget_instance *screen, struct news_window const *window, char const *line_name)
+{
+	wchar_t text[NEWS_LINE_LENGTH];
+	long row;
+
+	for (row = 0; row < NEWS_ROWS; row++)
+	{
+		struct widget_instance *line = named(screen, line_name, row);
+		long index = window->first + row;
+		long character;
+
+		if (!line)
+			continue;
+		text[0] = 0;
+		if (index < window->count)
+		{
+			for (character = 0; window->lines[index][character] && character < NEWS_LINE_LENGTH - 1; character++)
+				text[character] = (wchar_t)(unsigned char)window->lines[index][character];
+			text[character] = 0;
+		}
+		text_set_length(line, text, NEWS_LINE_LENGTH);
+	}
+}
+
+/* "port news init" */
+static boolean news_initialize(void)
+{
+	/* (the release's notes asked for, the first time: news_fetch) */
+	if (!news_fetch.started)
+	{
+		pthread_t thread;
+
+		news_fetch.started = TRUE;
+		if (pthread_create(&thread, NULL, news_fetch_main, NULL) == 0)
+			pthread_detach(thread);
+		else
+			news_fetch.done = TRUE;
+	}
+	news_screen.first = 0;
+	news_wrap(&news_screen, news_text());
+	return TRUE;
+}
+
+/* "port news update": wrapped again once the rows' font is known, then the
+rows, the title and the footer from the top line */
+static void news_update(struct widget_instance *screen)
+{
+	wchar_t text[NEWS_LINE_LENGTH];
+	long row;
+
+	/* (the release's notes come: wrapped in place of the build's own) */
+	{
+		boolean came;
+
+		pthread_mutex_lock(&news_fetch.lock);
+		came = news_fetch.text && !news_fetch.wrapped;
+		news_fetch.wrapped |= came;
+		pthread_mutex_unlock(&news_fetch.lock);
+		if (came)
+		{
+			news_screen.first = 0;
+			news_screen.wrapped_font = NONE;
+		}
+	}
+	if (news_screen.font != news_screen.wrapped_font || news_screen.width != news_screen.wrapped_width)
+	{
+		news_wrap(&news_screen, news_text());
+		news_scroll(&news_screen, 0);
+	}
+	news_rows_update(screen, &news_screen, "news_line");
+	{
+		char title[96];
+
+		if (news_screen.title[0])
+			snprintf(title, sizeof(title), "NEWS: %s", news_screen.title);
+		else
+			snprintf(title, sizeof(title), "NEWS");
+		for (row = 0; title[row] && row < (long)NUMBEROF(text) - 1; row++)
+			text[row] = (wchar_t)toupper((unsigned char)title[row]);
+		text[row] = 0;
+		text_set(named(screen, "news_title", 0), text);
+	}
+	/* (the scroll arrows and "Scroll" while there is more than the panel
+	holds) */
+	{
+		boolean scrolls = news_screen.count > NEWS_ROWS;
+
+		visible_set(named(screen, "dpad_up_butn_news", 0), scrolls);
+		visible_set(named(screen, "dpad_down_butn_news", 0), scrolls);
+		visible_set(named(screen, "news_scroll_text", 0), scrolls);
+	}
+	if (!news_screen.count)
+	{
+		boolean asking;
+
+		pthread_mutex_lock(&news_fetch.lock);
+		asking = news_fetch.started && !news_fetch.done;
+		pthread_mutex_unlock(&news_fetch.lock);
+		text_set_length(named(screen, "news_line", 0), asking ? L"Getting the news..." : L"No news in this build.",
+			NEWS_LINE_LENGTH);
+	}
+}
+
+/* "port credits init" */
+static boolean credits_initialize(void)
+{
+	credits_screen.first = 0;
+	news_wrap(&credits_screen, (char const *)halo_credits_words);
+	return TRUE;
+}
+
+/* "port credits update": wrapped again once the rows' font is known, then
+the rows and the title */
+static void credits_update(struct widget_instance *screen)
+{
+	wchar_t text[NEWS_LINE_LENGTH];
+	long index;
+
+	if (credits_screen.font != credits_screen.wrapped_font || credits_screen.width != credits_screen.wrapped_width)
+	{
+		news_wrap(&credits_screen, (char const *)halo_credits_words);
+		news_scroll(&credits_screen, 0);
+	}
+	news_rows_update(screen, &credits_screen, "credits_line");
+	for (index = 0; credits_screen.title[index] && index < (long)NUMBEROF(text) - 1; index++)
+		text[index] = (wchar_t)(unsigned char)credits_screen.title[index];
+	text[index] = 0;
+	text_set(named(screen, "credits_title", 0), text);
+}
+
+/* "port news close" (B, Back, X) and "port credits close" (B, Back): back to
+where it was opened from */
+static boolean news_close(struct widget_instance *widget, boolean *widget_deleted)
+{
+	ui_widget_port_go_back(widget);
+	*widget_deleted = TRUE;
+	return TRUE;
+}
+
 void menu_functions_text_box_drawn(struct widget_instance *widget, rectangle2d const *bounds)
 {
 	short row;
 
+	/* (the news's rows: the font and width its notes are wrapped to) */
+	if (widget->name && !strcmp(widget->name, "news_line"))
+	{
+		news_screen.font = draw_string_get_font();
+		news_screen.width = (short)(bounds->x1 - bounds->x0);
+		return;
+	}
+	/* (and Credits') */
+	if (widget->name && !strcmp(widget->name, "credits_line"))
+	{
+		credits_screen.font = draw_string_get_font();
+		credits_screen.width = (short)(bounds->x1 - bounds->x0);
+		return;
+	}
 	/* (a map can supply widgets with the same names as the port's menus) */
 	if (pc_menu_tag(widget->definition_tag_index))
 	{
@@ -12967,54 +11874,6 @@ static boolean gametype_engine_set(struct widget_instance *item)
 	return campaign_fail();
 }
 
-/* "mp edit profile set rule text": the gametype's type (its string in
-ui\multiplayer_game_text, as the Xbox's: capture the flag 3, slayer 4,
-oddball 5, king of the hill 6, race 7, unknown 8) */
-static void gametype_engine_name(struct widget_instance *text_box)
-{
-	static short const strings[] = { 8, 3, 4, 5, 6, 7 };
-	struct game_variant *variant = edit_variant();
-
-	if (variant)
-		text_box->parameters.text_box.string_list_index = strings[PIN(variant->game_engine_index, 0, 5)];
-}
-
-/* ---------- the renderer, under the version number */
-
-/* the renderer the game draws with, and the driver it was given if it is not the system's own, as a line for the main menu
-(a second, the driver's, after a '\r'); each renderer says (d3d8_gl.c, port/android/guest/d3d8_vk.c). A renderer that does
-not leaves the line empty. */
-__attribute__((weak)) char const *d3d8_renderer_description(void)
-{
-	return NULL;
-}
-
-static void renderer_text_update(struct widget_instance *text_box)
-{
-	char const *description = d3d8_renderer_description();
-	wchar_t text[ROW_TEXT_LENGTH];
-	char fitted[256] = "";
-
-	if (!description) return;
-	while (*description && strlen(fitted) + 4 < sizeof(fitted))
-	{
-		char part[128];
-		size_t length = strcspn(description, "\r\n");
-		size_t kept = MIN(length, sizeof(part) - 1);
-		memcpy(part, description, kept);
-		part[kept] = 0;
-		while (kept && !menu_text_fits(renderer_caption_font, renderer_caption_width, part, strlen(part), 24))
-		{
-			kept = mods_character_before(description, kept);
-			snprintf(part, sizeof(part), "%.*s...", (int)kept, description);
-		}
-		snprintf(fitted + strlen(fitted), sizeof(fitted) - strlen(fitted), "%s%s", fitted[0] ? "\r" : "", part);
-		description += length;
-		while (*description == '\r' || *description == '\n') description++;
-	}
-	mods_wide_text(fitted, text, NUMBEROF(text));
-	text_set(text_box, text);
-}
 /* port: a map's own lists mark no row with the menus' arrows */
 static void hide_row_arrows(struct widget_instance *list)
 {
@@ -13137,10 +11996,6 @@ boolean pc_menu_event_function_invoke(
 		{
 			return lobby_browser_sort_choose(widget);
 		}
-		else if (!strncmp(name, "port browser ", 13))
-		{
-			return browser_shortcut(widget, name);
-		}
 		else if (!strcmp(name, "gamespy update filter settings"))
 		{
 			filters_show(screen_of(widget), FALSE, TRUE);
@@ -13164,7 +12019,6 @@ boolean pc_menu_event_function_invoke(
 		}
 		else if (!strcmp(name, "mp profile save changes"))
 		{
-			gametype_shown_forget();
 			return ui_widget_port_gametype_save(widget, widget_deleted);
 		}
 		else if (!strcmp(name, "mp profile begin editing"))
@@ -13317,11 +12171,7 @@ boolean pc_menu_event_function_invoke(
 		}
 		else if (!strcmp(name, "ss copy invite"))
 		{
-			return invite_copy(widget, widget_deleted);
-		}
-		else if (!strcmp(name, "ss invite qr back"))
-		{
-			return invite_qr_back(widget, widget_deleted);
+			return invite_copy();
 		}
 		/* (the main menu's news) */
 		else if (!strcmp(name, "port news init"))
@@ -13425,49 +12275,6 @@ boolean pc_menu_event_function_invoke(
 		{
 			return mods_save();
 		}
-		else if (!strcmp(name, "port theater record"))
-		{
-			return theater_record();
-		}
-		else if (!strcmp(name, "port theater watch"))
-		{
-			return theater_watch(widget);
-		}
-		else if (!strcmp(name, "port theater delete"))
-		{
-			return theater_delete();
-		}
-
-		else if (!strcmp(name, "port theater export"))
-		{
-			return theater_export();
-		}
-		else if (!strcmp(name, "port theater import"))
-		{
-			return theater_import();
-		}
-		else if (!strcmp(name, "port mods delete"))
-		{
-			return mods_delete();
-		}
-		else if (!strcmp(name, "port mods import"))
-		{
-			return mods_import();
-		}
-		else if (!strcmp(name, "port map import"))
-		{
-			return map_import_start();
-		}
-		else if (!strcmp(name, "port map delete"))
-		{
-			return map_delete_from(widget);
-		}
-#if defined(HALO_ANDROID) && !defined(HALO_SWITCH)
-		else if (!strcmp(name, "port vk driver import"))
-		{
-			return vk_driver_import();
-		}
-#endif
 		else if (!strcmp(name, "controls screen init") || !strcmp(name, "controls screen defaults"))
 		{
 			return controls_load(!strcmp(name, "controls screen defaults"));
@@ -13770,8 +12577,6 @@ void pc_menu_game_data_function_invoke(
 		map_vote_update(widget);
 	else if (!strcmp(name, "port join4 update"))
 		join4_update(widget);
-	else if (!strcmp(name, "port ingame join update"))
-		ingame_join_update(widget);
 	else if (!strcmp(name, "port settings help"))
 	{
 		menu_style_rows_show(widget);
