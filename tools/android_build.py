@@ -943,7 +943,7 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
                  + " -Wl,-z,max-page-size=16384 -Wl,--no-undefined"),
         description="ANDROID HOST LINK $out",
     )
-    n.build(outputs=libopence, rule="android_host_link", inputs=host_objects, implicit=[libsdl])
+    n.build(outputs=libmain, rule="android_host_link", inputs=host_objects, implicit=[libsdl])
 
     # ---------- staging for Gradle
 

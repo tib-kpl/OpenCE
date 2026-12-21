@@ -190,41 +190,6 @@ short players_port_local_player_count(void);
 boolean pc_menu_tag(long tag_index);
 boolean pc_menu_event_function_invoke(struct widget_instance *widget, struct event_record *event,
 	long function_index, boolean *widget_deleted);
-/* the renderer the game draws with, and the driver it was given if it is not the system's own, as a line for the main menu
-(a second, the driver's, after a '\r'); each renderer says (d3d8_gl.c, port/android/guest/d3d8_vk.c). A renderer that does
-not leaves the line empty. */
-__attribute__((weak)) char const *d3d8_renderer_description(void)
-{
-	return NULL;
-}
-
-static void renderer_text_update(struct widget_instance *text_box)
-{
-	char const *description = d3d8_renderer_description();
-	wchar_t text[ROW_TEXT_LENGTH];
-	char fitted[256] = "";
-
-	if (!description) return;
-	while (*description && strlen(fitted) + 4 < sizeof(fitted))
-	{
-		char part[128];
-		size_t length = strcspn(description, "\r\n");
-		size_t kept = MIN(length, sizeof(part) - 1);
-		memcpy(part, description, kept);
-		part[kept] = 0;
-		while (kept && !menu_text_fits(renderer_caption_font, renderer_caption_width, part, strlen(part), 24))
-		{
-			kept = mods_character_before(description, kept);
-			snprintf(part, sizeof(part), "%.*s...", (int)kept, description);
-		}
-		snprintf(fitted + strlen(fitted), sizeof(fitted) - strlen(fitted), "%s%s", fitted[0] ? "\r" : "", part);
-		description += length;
-		while (*description == '\r' || *description == '\n') description++;
-	}
-	mods_wide_text(fitted, text, NUMBEROF(text));
-	text_set(text_box, text);
-}
-
 void pc_menu_game_data_function_invoke(struct widget_instance *widget, long function);
 
 boolean pc_menu_team_set(struct widget_instance *widget, struct event_record *event, char team);
@@ -1650,13 +1615,13 @@ static boolean difficulty_start(short difficulty, short controller)
 		return campaign_fail();
 	if (mcc_maps_level_campaign(map_name))
 	{
-		campaign_start(map_name, PIN(difficulty, 0, 3), controller);
+		campaign_start(map_name, PIN(difficulty, 0, 3), controller, FALSE);
 		return TRUE;
 	}
 	/* (a campaign level, or a Custom Edition campaign map) */
 	if (!custom_edition_maps_level_campaign(map_name))
 		map_name = main_get_solo_level_name(0);
-	campaign_start(map_name, PIN(difficulty, 0, 3), controller);
+	campaign_start(map_name, PIN(difficulty, 0, 3), controller, FALSE);
 	return TRUE;
 }
 
@@ -9367,6 +9332,9 @@ static boolean news_close(struct widget_instance *widget, boolean *widget_delete
 	return TRUE;
 }
 
+static long renderer_caption_font;
+static short renderer_caption_width;
+
 void menu_functions_text_box_drawn(struct widget_instance *widget, rectangle2d const *bounds)
 {
 	short row;
@@ -9383,6 +9351,12 @@ void menu_functions_text_box_drawn(struct widget_instance *widget, rectangle2d c
 	{
 		credits_screen.font = draw_string_get_font();
 		credits_screen.width = (short)(bounds->x1 - bounds->x0);
+		return;
+	}
+	if (widget->name && !strcmp(widget->name, "renderer"))
+	{
+		renderer_caption_font = draw_string_get_font();
+		renderer_caption_width = (short)(bounds->x1 - bounds->x0);
 		return;
 	}
 	/* (a map can supply widgets with the same names as the port's menus) */
@@ -12524,6 +12498,42 @@ boolean pc_menu_event_function_invoke(
 		return TRUE;
 	}
 }
+
+/* the renderer the game draws with, and the driver it was given if it is not the system's own, as a line for the main menu
+(a second, the driver's, after a '\r'); each renderer says (d3d8_gl.c, port/android/guest/d3d8_vk.c). A renderer that does
+not leaves the line empty. */
+__attribute__((weak)) char const *d3d8_renderer_description(void)
+{
+	return NULL;
+}
+
+static void renderer_text_update(struct widget_instance *text_box)
+{
+	char const *description = d3d8_renderer_description();
+	wchar_t text[ROW_TEXT_LENGTH];
+	char fitted[256] = "";
+
+	if (!description) return;
+	while (*description && strlen(fitted) + 4 < sizeof(fitted))
+	{
+		char part[128];
+		size_t length = strcspn(description, "\r\n");
+		size_t kept = MIN(length, sizeof(part) - 1);
+		memcpy(part, description, kept);
+		part[kept] = 0;
+		while (kept && !menu_text_fits(renderer_caption_font, renderer_caption_width, part, strlen(part), 24))
+		{
+			kept = mods_character_before(description, kept);
+			snprintf(part, sizeof(part), "%.*s...", (int)kept, description);
+		}
+		snprintf(fitted + strlen(fitted), sizeof(fitted) - strlen(fitted), "%s%s", fitted[0] ? "\r" : "", part);
+		description += length;
+		while (*description == '\r' || *description == '\n') description++;
+	}
+	mods_wide_text(fitted, text, NUMBEROF(text));
+	text_set(text_box, text);
+}
+
 
 void pc_menu_game_data_function_invoke(
 	struct widget_instance *widget,
