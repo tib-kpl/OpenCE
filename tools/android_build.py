@@ -55,6 +55,7 @@ MUSL_URLS = (
     f"https://distfiles.alpinelinux.org/distfiles/v3.21/{MUSL_ARCHIVE.name}",
     f"https://distfiles.macports.org/musl/{MUSL_ARCHIVE.name}",
 )
+MUSL_URL = MUSL_URLS[0]  # (tools/ps5_build.py's and switch_build.py's)
 MUSL_SHA256 = "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4"
 # (as tools/windows_build.py's and tools/linux_sysroot.py's SDL_VERSION)
 # (the download's SHA-256, and the tag's commit, when they were pinned)
