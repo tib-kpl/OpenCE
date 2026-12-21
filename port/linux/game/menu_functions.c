@@ -477,6 +477,7 @@ static boolean setting_text(char const *name, char *text, unsigned int size, boo
 			config_profile_text(settings_profile_folder(), name, text, size)))
 		{
 			return FALSE;
+		}
 		/* Load Hard as the unchanged selection so OK preserves a saved Soft
 		   preference when the player edits another row. */
 		if (!strcmp(name, "display.modern_shadows") && !strcmp(text, "soft") && !modern_shadows_soft_available())
