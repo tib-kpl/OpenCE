@@ -3372,7 +3372,6 @@ void network_chat_update(
 	begin a line there: halo_keyboard_menu_chat_actions) */
 	if (lobby)
 	{
-		requested_port = NONE;
 		pad_pressed = 0;
 	}
 	chat_vote_input();
@@ -3406,7 +3405,7 @@ void network_chat_update(
 		report's CHAT on a touchscreen, Android's keyboard: touch_postgame.c) */
 		if (touch_postgame_chat_pressed())
 			pad_pressed |= FLAG(HALO_CHAT_PAD_UP);
-		if ((pressed || requested_port != NONE || (TEST_FLAG(pad_pressed, HALO_CHAT_PAD_UP) && !network_replay_playing())) &&
+		if ((pressed || (TEST_FLAG(pad_pressed, HALO_CHAT_PAD_UP) && !network_replay_playing())) &&
 			!console_is_active() && !overlay_menu_open())
 		{
 			char const *refused = chat_refused(chat_place_config_flags(), "");
