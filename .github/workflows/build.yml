@@ -130,9 +130,9 @@ jobs:
 
       - name: Test
         run: |
-          python -m pytest -q tools/test_loading_widescreen.py tools/test_loading_chant.py tools/test_overshield_rendering.py
+          python -m pytest -q tools/test_executable_migration.py tools/test_driver_threading.py tools/test_loading_widescreen.py tools/test_loading_chant.py tools/test_overshield_rendering.py
           python -m pytest -q tools/test_custom_edition_ui_regressions.py tools/test_cache_file_formats.py
-          python -m pytest -q tools/test_linux_port.py tools/test_build_repository.py tools/test_android_asm_convert.py tools/test_android_mirror_uploads.py tools/test_android_frame_fences.py tools/test_android_static_geometry.py tools/test_android_render_policy.py tools/test_android_ce_texture_cache.py tools/test_host_watch_hash.py tools/test_host_units.py tools/test_check_host_imports.py tools/test_host_syscall.py tools/test_touch_menu.py tools/test_profile.py tools/stagekit/tests tools/test_net_compare.py tools/test_server_sim.py tools/test_egg.py tools/test_deploy_gametypes.py tools/test_talking_timer_pack.py
+          python -m pytest -q tools/test_linux_port.py tools/test_build_repository.py tools/test_android_asm_convert.py tools/test_android_mirror_uploads.py tools/test_android_frame_fences.py tools/test_android_static_geometry.py tools/test_android_render_policy.py tools/test_android_ce_texture_cache.py tools/test_host_watch_hash.py tools/test_host_units.py tools/test_check_host_imports.py tools/test_host_syscall.py tools/test_touch_menu.py tools/test_profile.py tools/stagekit/tests tools/test_net_compare.py tools/test_server_sim.py tools/test_egg.py tools/test_deploy_gametypes.py tools/test_talking_timer_pack.py tools/test_android_musl.py
           # the harness's cases are independent (each builds in its own folder): across the runner's cores
           python -m pytest -q -n auto tools/harness
           # the dedicated server: --version, and --server without maps refused (exit code 2); its cases with
@@ -198,11 +198,36 @@ jobs:
           key: ccache-android-${{ github.sha }}
           restore-keys: ccache-android-
 
-      # musl and SDL, which configure.py fetches
+      - name: Read Android dependency pins
+        id: pins
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          from tools.android_build import MUSL_ARCHIVE, MUSL_SHA256, MUSL_VERSION, SDL_COMMIT
+          print(f"archive={MUSL_ARCHIVE}")
+          print(f"musl=android-musl-{MUSL_VERSION}-{MUSL_SHA256}")
+          print(f"sdl=android-sdl-{SDL_COMMIT}")
+          PY
+
+      - uses: actions/cache/restore@v4
+        id: musl
+        with:
+          path: ${{ steps.pins.outputs.archive }}
+          key: ${{ steps.pins.outputs.musl }}
+
+      - name: Fetch and verify musl
+        run: python3 -c 'from tools.android_build import fetch_musl_archive; fetch_musl_archive()'
+
+      # Keep the verified archive even if compilation or signing fails later.
+      - uses: actions/cache/save@v4
+        if: steps.musl.outputs.cache-hit != 'true'
+        with:
+          path: ${{ steps.pins.outputs.archive }}
+          key: ${{ steps.pins.outputs.musl }}
+
       - uses: actions/cache@v4
         with:
-          path: build/android/third_party
-          key: android-third-party-${{ hashFiles('tools/android_build.py', 'port/android/patches/**') }}
+          path: build/android/third_party/SDL3
+          key: ${{ steps.pins.outputs.sdl }}-${{ hashFiles('port/android/patches/**') }}
 
       - uses: actions/cache@v4
         with:
@@ -319,7 +344,7 @@ jobs:
 
       - name: Test the engine harness and initial loading
         run: |
-          python -m pytest -q tools/harness tools/test_loading_widescreen.py tools/test_loading_chant.py \
+          python -m pytest -q tools/harness tools/test_executable_migration.py tools/test_driver_threading.py tools/test_loading_widescreen.py tools/test_loading_chant.py \
             tools/test_shader_prepare.py tools/test_material_prepare.py tools/test_mcc_load_network.py
 
       - name: Test light storage
@@ -485,6 +510,10 @@ jobs:
           mkdir release
           for build in artifacts/*/; do
             name="$(basename "$build")"
+            # Artifact downloads lose executable bits in Linux release.
+            if [[ "$name" == halo-linux-* ]]; then
+              chmod 0755 "$build/opence" "$build/halo" "$build/halo-server"
+            fi
             case "$name" in
               halo-android-*) cp "$build"/*.apk "release/$name.apk" ;;
               *) (cd "$build" && zip -qr "$GITHUB_WORKSPACE/release/$name.zip" .) ;;

@@ -4,14 +4,14 @@ The Android port (port/android/README.md) runs the game as ILP32 AArch64
 code - 32-bit pointers, as the game's data formats require - inside an
 ordinary 64-bit Android app. This graph builds
 
-- the guest image, build/android/halo_guest.elf: the game sources, the
+- the guest image, build/android/opence_guest.elf: the game sources, the
   platform layer shared with the Linux port (port/linux/src) and the guest
   runtime (port/android/guest) with a subset of musl as its C library, all
   compiled by clang for arm64_32-apple-watchos (ARM64_32 in
   tools/guest_arch.py), converted to ELF assembly
   (tools/android_asm_convert.py), assembled for AArch64 and linked at a fixed
   address below 4 GB;
-- the host library, build/android/jniLibs/arm64-v8a/libmain.so, with the
+- the host library, build/android/opence/jniLibs/arm64-v8a/libopence.so, with the
   Android NDK: the loader and the services the guest calls, over SDL3;
 - SDL3 itself, with the NDK's CMake toolchain file;
 
@@ -24,6 +24,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -59,6 +60,7 @@ MUSL_MIRRORS = [
 # (as tools/windows_build.py's and tools/linux_sysroot.py's SDL_VERSION)
 # (the download's SHA-256, and the tag's commit, when they were pinned)
 MUSL_SHA256 = "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4"
+# (as tools/windows_build.py's and tools/linux_sysroot.py's SDL_VERSION)
 SDL_TAG = "release-3.4.16"
 SDL_COMMIT = "fa2c02bb6e21974a89ea9824bc53c9932abe5f9c"
 SDL_DIR = THIRD_PARTY / "SDL3"
@@ -721,19 +723,27 @@ def generate_guest_image(n: Writer, sln: Any, config: Dict[str, Any], *, arch: G
     return result
 
 
-def generate_android_build(n: Writer, sln: Any) -> None:
+def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
+    def unavailable(reason: str) -> None:
+        if required:
+            raise SystemExit(f"Android build failed: {reason}")
+        n.comment(f"Android build disabled: {reason}")
+
     config_path = LINUX_DIR / "port.json"
     if not config_path.is_file() or not (PORT_DIR / "host").is_dir():
+        unavailable("missing port configuration or Android host sources")
         return
     validation = bool(getattr(sln, "android_vulkan_validation", False))
     ndk = Path(sln.android_ndk) if getattr(sln, "android_ndk", None) else _find_ndk()
     if not ndk or not ndk.is_dir():
-        n.comment("Android build: no NDK found (set ANDROID_NDK_HOME or pass --android-ndk)")
+        unavailable("no NDK found (set ANDROID_NDK_HOME or pass --android-ndk)")
         return
     try:
         fetch_third_party()
         fetch_android_third_party(validation)
     except (subprocess.CalledProcessError, OSError, RuntimeError) as error:
+        if required:
+            raise SystemExit(f"Android dependency setup failed: {error}") from error
         print(f"Android build disabled: cannot fetch musl/SDL3/glslang ({error})", file=sys.stderr)
         return
     import json
@@ -752,7 +762,7 @@ def generate_android_build(n: Writer, sln: Any) -> None:
         # an NDK that names its host folder differently: take the one there is
         _tags = sorted(entry.name for entry in prebuilt.iterdir() if entry.is_dir()) if prebuilt.is_dir() else []
         if not _tags:
-            n.comment("Android build: the NDK has no LLVM toolchain")
+            unavailable("the NDK has no LLVM toolchain")
             return
         _host_tag = _tags[0]
     toolchain = prebuilt / _host_tag
@@ -933,7 +943,7 @@ def generate_android_build(n: Writer, sln: Any) -> None:
                  + " -Wl,-z,max-page-size=16384 -Wl,--no-undefined"),
         description="ANDROID HOST LINK $out",
     )
-    n.build(outputs=libmain, rule="android_host_link", inputs=host_objects, implicit=[libsdl])
+    n.build(outputs=libopence, rule="android_host_link", inputs=host_objects, implicit=[libsdl])
 
     # ---------- staging for Gradle
 
