@@ -3309,6 +3309,7 @@ static void config_load(void)
 		char *parsed;
 		toml_result_t result;
 		int ok;
+		int skipped = 0;
 
 		/* a section twice is joined so the file parses. A key that is still
 		there twice keeps its earlier line (config_repair_repeated_sections),
@@ -3345,6 +3346,7 @@ static void config_load(void)
 				{
 					parsed = repaired;
 					ok = 1;
+					skipped = 1;
 					platform_log("settings: line %d of %s could not be read (%s); it is set aside as a comment, "
 						"and the rest is read", line, path, reason);
 				}
