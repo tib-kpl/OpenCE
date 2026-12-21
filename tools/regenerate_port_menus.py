@@ -45,11 +45,10 @@ def main():
         match = re.search(pattern, strings, re.S)
         if not match:
             continue
-        originals = port_settings.OVERRIDE_ORIGINALS.get(name, [None] * len(values))
         lines = []
-        for value, original in zip(values, originals):
+        for value in values:
             for platform, words in (value.items() if isinstance(value, dict) else [(None, value)]):
-                attributes = ce_menus.attributes([("text", words), ("map", original), ("platform", platform)])
+                attributes = ce_menus.attributes([("text", words), ("platform", platform)])
                 lines.append(f"\t\t<string{attributes}/>\n")
         strings = strings[:match.start()] + match[1] + "".join(lines) + match[2] + strings[match.end():]
     strings_file.write_text(strings, encoding="utf-8", newline="\n")
