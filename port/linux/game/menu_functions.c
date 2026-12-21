@@ -3987,6 +3987,497 @@ static boolean mods_save(void)
 	mods_apply();
 	return TRUE;
 }
+/* "port mods accept" (A, or Start, on a row): the Switch's and the PS5's
+save and go back, as OK, the north button turning a mod on or off; a
+touchscreen's tap, and the other platforms' A, turn it on or off */
+static boolean mods_accept(struct widget_instance *widget, boolean *widget_deleted)
+{
+#if defined(HALO_SWITCH) || defined(HALO_PS5)
+	mods_save();
+	ui_play_audio_feedback_sound(SOUND_FORWARD);
+	ui_widget_port_go_back(widget);
+	*widget_deleted = TRUE;
+	return TRUE;
+#else
+	(void)widget_deleted;
+	return mods_toggle(widget);
+#endif
+}
+
+/* "port mods delete" (A on DELETE, Android's alone): the first press asks,
+the second deletes the mod chosen (the one asked about, unless another was
+chosen since), what the menu has chosen kept first */
+static boolean mods_delete(void)
+{
+	short count = (short)port_mods_count();
+	long mod = mod_at_place(count ? mods_screen.chosen : NONE);
+	char folder[sizeof(mods_screen.deleting)];
+
+	if (mod < 0)
+		return TRUE;
+	snprintf(folder, sizeof(folder), "%s", port_mods_folder(mod));
+	if (strcmp(mods_screen.deleting, folder))
+	{
+		strcpy(mods_screen.deleting, folder);
+		snprintf(mods_screen.why, sizeof(mods_screen.why), PORT_TEXT("Press DELETE again to delete it.", "Appuyez encore sur SUPPRIMER pour confirmer."));
+		return TRUE;
+	}
+	mods_screen.deleting[0] = 0;
+	port_mods_save();
+	if (port_mods_delete(mod))
+	{
+		snprintf(mods_screen.why, sizeof(mods_screen.why), PORT_TEXT("%s deleted.", "%s supprimé."), folder);
+		platform_log("mods: %s deleted", folder);
+	}
+	else
+		snprintf(mods_screen.why, sizeof(mods_screen.why), PORT_TEXT("%s could not be deleted whole.", "Suppression incomplète de %s."), folder);
+	mods_found_again();
+	return TRUE;
+}
+
+/* "port mods import" (A on IMPORT, Android's alone): the app's file picker,
+then each .zip chosen taken into a folder of its name on the app's own
+thread; the screen finds it there (mods_import_look) */
+static boolean mods_import(void)
+{
+#if defined(HALO_ANDROID) && !defined(HALO_SWITCH)
+	char folder[1024];
+
+	snprintf(folder, sizeof(folder), "%s/mods", platform_data_root());
+	mods_screen.importing = TRUE;
+	mods_screen.import_folders = port_mods_folders();
+	mods_screen.import_looked = system_milliseconds();
+	host_android_import_mods(folder);
+	return TRUE;
+#else
+	return FALSE;
+#endif
+}
+
+/* ---------- the main menu's Theater (port/linux/REPLAY.md): the replays a
+host or a client records (network_replay.c), a row each, the newest first,
+scrolling over more (as the Mods screen's rows): A plays the one chosen
+(network_replay_playback.c), and the panel says what it is. RECORD turns
+network.record_replays on or off (from the next game), DELETE deletes the
+one chosen at a second press, IMPORT (Android) copies replays the player
+chooses into the folder, and EXPORT (Android) copies them to a folder the
+player chooses */
+
+#define THEATER_TEXT_LENGTH 512
+/* the characters a line of the panel takes (its text box is the Mods
+panel's, mod_text_box_characters' _mod_details_text) */
+#define THEATER_LINE_CHARACTERS 30
+/* the replays listed (the newest), the most rows (tools/port_settings.py's
+THEATER_ROWS: fewer on the Switch and the PS5, the rest of the screen their
+replay page's QR code), and how often the folder is looked at again while
+the screen is open (milliseconds) */
+#define THEATER_REPLAYS 64
+#define THEATER_ROWS 10
+#define THEATER_REFRESH_MILLISECONDS 2000
+
+static struct
+{
+	/* the folder's replays, and what each is (its header's, read once
+	for each new name) */
+	char names[THEATER_REPLAYS][NETWORK_REPLAY_NAME_SIZE];
+	struct network_replay_info infos[THEATER_REPLAYS];
+	long count;
+	/* the place on the list of the first row and of the one chosen last
+	(the buttons' DELETE's), and its name (kept across a refresh) */
+	short first;
+	short chosen;
+	char chosen_name[NETWORK_REPLAY_NAME_SIZE];
+	unsigned long refreshed;
+	boolean listed;
+	/* the folder's replays (all of them, not only those listed) and their
+	bytes, as of the last refresh */
+	long total;
+	unsigned long long bytes;
+	/* why the last A could not play its replay (and what DELETE did),
+	until another is chosen */
+	char why[160];
+	/* DELETE's first press: the one it would delete at the second (its
+	name, empty for none) */
+	char deleting[NETWORK_REPLAY_NAME_SIZE];
+	long details_font;
+	short details_width;
+} theater;
+
+/* The renderer caption's actual text box, as last drawn. */
+static long renderer_caption_font;
+static short renderer_caption_width;
+
+/* the folder's replays, again when it is time, the one chosen kept; a
+replay's header read only when its name is new */
+static void theater_refresh(void)
+{
+	static char names[THEATER_REPLAYS][NETWORK_REPLAY_NAME_SIZE];
+	static struct network_replay_info infos[THEATER_REPLAYS];
+	unsigned long now = system_milliseconds();
+	long count;
+	long index;
+
+	if (theater.listed && now - theater.refreshed < THEATER_REFRESH_MILLISECONDS)
+		return;
+	theater.listed = TRUE;
+	theater.refreshed = now;
+	/* (the folder looked at here, every few seconds: not each frame, which
+	read every replay's size from the card 60 times a second) */
+	network_replay_summary(&theater.total, &theater.bytes);
+	count = network_replay_list(names, THEATER_REPLAYS);
+	for (index = 0; index < count; index++)
+	{
+		long known;
+
+		for (known = 0; known < theater.count && strcmp(theater.names[known], names[index]); known++)
+		{
+		}
+		if (known < theater.count)
+			infos[index] = theater.infos[known];
+		else
+			network_replay_info(names[index], &infos[index]);
+	}
+	csmemcpy(theater.names, names, sizeof(names));
+	csmemcpy(theater.infos, infos, sizeof(infos));
+	theater.count = count;
+	theater.chosen = 0;
+	for (index = 0; index < theater.count; index++)
+	{
+		if (!strcmp(theater.names[index], theater.chosen_name))
+			theater.chosen = (short)index;
+	}
+	if (theater.count)
+		strcpy(theater.chosen_name, theater.names[theater.chosen]);
+	if (theater.first > 0 && theater.first >= theater.count)
+		theater.first = (short)MAX(0, theater.count - 1);
+}
+
+#if defined(HALO_ANDROID) && !defined(HALO_SWITCH)
+/* (the app's folder picker, which copies the folder's replays to the folder
+chosen: port/android/host/host_main.c, HaloActivity.exportReplays; and its
+file picker, which copies the replays chosen into the folder,
+HaloActivity.importReplays) */
+void host_android_export_replays(const char *folder);
+void host_android_import_replays(const char *folder);
+#endif
+
+/* the row (op_replay_<n>) a widget is or is in, else NULL */
+static struct widget_instance *theater_row(struct widget_instance *widget)
+{
+	for (; widget; widget = widget->parent)
+	{
+		if (!strncmp(widget->name, "op_replay_", 10))
+			return widget;
+	}
+	return NULL;
+}
+
+/* the place on the list of the replay on a row, else NONE */
+static short theater_row_place(struct widget_instance *row)
+{
+	short place = row ? (short)(theater.first + atoi(row->name + 10) - 1) : NONE;
+
+	return place >= 0 && place < theater.count ? place : NONE;
+}
+
+/* text after what `text` holds, broken into the panel's lines: at the
+characters' count, at a space or a slash when there is one in the line */
+static boolean menu_text_fits(long font, short width, char const *text, size_t count, short fallback)
+{
+	static real_argb_color const white = { 1.f, 1.f, 1.f, 1.f };
+	char part[THEATER_TEXT_LENGTH];
+	wchar_t wide[THEATER_TEXT_LENGTH];
+	rectangle2d bounds;
+	rectangle2d measured, cursor;
+	if (width <= 0) return count <= (size_t)fallback;
+	if (count >= sizeof(part)) return FALSE;
+	memcpy(part, text, count);
+	part[count] = 0;
+	mods_wide_text(part, wide, NUMBEROF(wide));
+	bounds.x0 = bounds.y0 = 0;
+	bounds.x1 = 0x3FFF;
+	bounds.y1 = 480;
+	draw_string_set_draw_mode(font, NONE, 0, 0, &white);
+	draw_unicode_string_compute_bounds(&bounds, wide, &measured, &cursor);
+	return MAX(measured.x1, cursor.x0) <= width - MOD_TEXT_MARGIN;
+}
+
+static void theater_append_wrapped(char *text, size_t size, char const *more)
+{
+	size_t length = strlen(text);
+
+	while (*more && length + 2 < size)
+	{
+		size_t count = strlen(more);
+		size_t cut = count;
+
+		while (cut && !menu_text_fits(theater.details_font, theater.details_width, more, cut, THEATER_LINE_CHARACTERS))
+			cut = mods_character_before(more, cut);
+		if (cut < count)
+		{
+			size_t word = cut;
+			while (word && more[word] != ' ' && more[word - 1] != '/') word = mods_character_before(more, word);
+			if (word) cut = word;
+			if (!cut) {
+				cut = 1;
+				while (((unsigned char)more[cut] & 0xC0) == 0x80) cut++;
+			}
+		}
+		/* A full panel must not leave half an accented character at its end. */
+		while (cut && cut + (length && text[length - 1] != '\n' ? 1 : 0) >= size - length)
+			cut = mods_character_before(more, cut);
+		if (!cut) break;
+		snprintf(text + length, size - length, "%s%.*s", length && text[length - 1] != '\n' ? "\n" : "", (int)cut, more);
+		length = strlen(text);
+		more += cut;
+		while (*more == ' ')
+			more++;
+	}
+}
+
+/* "port theater update": the rows (the list moving on at its ends while
+there are more replays past them), each replay's map, when and length, the
+chosen one's background, RECORD's ON or OFF, and the panel */
+static void theater_update(struct widget_instance *list)
+{
+	struct widget_instance *row;
+	struct widget_instance *focused = theater_row(list->focused_child);
+	struct widget_instance *details = list->parameters.list.extended_description;
+	boolean recording = config_boolean("network.record_replays") != 0;
+	char text[THEATER_TEXT_LENGTH] = "";
+	char line[THEATER_TEXT_LENGTH];
+	wchar_t wide[THEATER_TEXT_LENGTH];
+	short rows = 0;
+	short focused_index = focused ? (short)(atoi(focused->name + 10) - 1) : NONE;
+	unsigned long long bytes;
+	long count;
+
+	theater_refresh();
+	count = theater.total;
+	bytes = theater.bytes;
+#ifdef LINK_PAGE
+	/* (the replay page, while the Theater is up) */
+	network_replay_page_wanted();
+#endif
+	for (row = list->child; row; row = row->next)
+	{
+		if (!strncmp(row->name, "op_replay_", 10))
+			rows++;
+	}
+	if (focused_index == rows - 1 && theater.first + rows < theater.count && list_scrolls_at_end())
+	{
+		theater.first++;
+		focus_row(list, --focused_index);
+	}
+	else if (focused_index == 0 && theater.first > 0 && list_scrolls_at_end())
+	{
+		theater.first--;
+		focus_row(list, ++focused_index);
+	}
+	if (theater.first > 0 && theater.first + rows > theater.count)
+		theater.first = (short)MAX(0, theater.count - rows);
+	if (focused_index != NONE && theater.first + focused_index < theater.count &&
+		theater.chosen != theater.first + focused_index)
+	{
+		theater.chosen = (short)(theater.first + focused_index);
+		strcpy(theater.chosen_name, theater.names[theater.chosen]);
+		theater.why[0] = 0;
+		theater.deleting[0] = 0;
+	}
+	for (row = list->child; row; row = row->next)
+	{
+		short place;
+		struct network_replay_info const *info;
+
+		if (strncmp(row->name, "op_replay_", 10))
+			continue;
+		row->animation.current_frame_index = row == focused ? 1 : 0;
+		place = theater_row_place(row);
+		row->visible = place != NONE;
+		if (place == NONE)
+		{
+			if (row == focused)
+				focus_row(list, theater.count ? (short)(theater.count - 1 - theater.first) : NONE);
+			continue;
+		}
+		info = &theater.infos[place];
+		snprintf(line, sizeof(line), "%s  %s", info->valid ? info->map : "?", info->short_date);
+		mods_wide_text(line, wide, ROW_TEXT_LENGTH);
+		text_set(named(row, "theater_replay_name", 0), wide);
+		if (info->seconds)
+			snprintf(line, sizeof(line), "%ld:%02ld", info->seconds / 60, info->seconds % 60);
+		else
+			line[0] = 0;
+		mods_wide_text(line, wide, ROW_TEXT_LENGTH);
+		text_set(named(row, "theater_replay_length", 0), wide);
+	}
+	/* (its string list's OFF or ON: a text widget's words are its string
+	list's again each time it is drawn, so words set on it never showed) */
+	{
+		struct widget_instance *record = named(list, "button_record", 0);
+		/* (the consoles' hint of the north button in its place: the screen's) */
+		struct widget_instance *hint = named(list->parent, "theater_record_hint", 0);
+
+		if (record)
+			record->parameters.text_box.string_list_index = recording ? 1 : 0;
+		if (hint)
+			hint->parameters.text_box.string_list_index = recording ? 1 : 0;
+	}
+	if (!details)
+		return;
+	if (count)
+	{
+		snprintf(line, sizeof(line), PORT_TEXT("%ld replay%s, %llu.%llu MB", "%ld enregistrement%s, %llu,%llu Mo"), count, count == 1 ? "" : "s",
+			bytes / (1024 * 1024), bytes % (1024 * 1024) * 10 / (1024 * 1024));
+	}
+	else
+		snprintf(line, sizeof(line), PORT_TEXT("No replays yet", "Aucun enregistrement"));
+	theater_append_wrapped(text, sizeof(text), line);
+	theater_append_wrapped(text, sizeof(text), " ");
+	if (theater.count)
+	{
+		char description[THEATER_TEXT_LENGTH];
+		char const *part;
+
+		network_replay_info_text(&theater.infos[theater.chosen], description, sizeof(description));
+		/* (line by line, each wrapped) */
+		for (part = description; *part;)
+		{
+			size_t length = strcspn(part, "\n");
+
+			snprintf(line, sizeof(line), "%.*s", (int)length, part);
+			theater_append_wrapped(text, sizeof(text), line);
+			part += length;
+			if (*part)
+				part++;
+		}
+		if (theater.why[0])
+			theater_append_wrapped(text, sizeof(text), theater.why);
+		theater_append_wrapped(text, sizeof(text), " ");
+	}
+	theater_append_wrapped(text, sizeof(text), recording ?
+		PORT_TEXT("The network games you play are recorded, from the next one on.", "Les prochaines parties réseau seront enregistrées.") :
+		PORT_TEXT("RECORD: OFF. Turn it on to record the network games you play, from the next one on.", "Enregistrement désactivé. Activez-le pour enregistrer les prochaines parties réseau."));
+	theater_append_wrapped(text, sizeof(text), " ");
+#if defined(HALO_ANDROID) && !defined(HALO_SWITCH)
+	theater_append_wrapped(text, sizeof(text), PORT_TEXT("IMPORT adds replays you choose. EXPORT copies them all to a folder you choose.", "IMPORTER ajoute des enregistrements. EXPORTER les copie dans le dossier choisi."));
+#else
+#ifdef LINK_PAGE
+	if (network_replay_page_address()[0])
+	{
+		theater_append_wrapped(text, sizeof(text), PORT_TEXT("To download them or put others here, open on this network:", "Pour les transférer, ouvrez cette adresse sur le même réseau :"));
+		theater_append_wrapped(text, sizeof(text), network_replay_page_address());
+	}
+	else
+#endif
+	{
+		/* (where they are, when there is no page to say: room in the panel) */
+		theater_append_wrapped(text, sizeof(text), PORT_TEXT("They are in:", "Dossier :"));
+		network_replay_folder(line, sizeof(line));
+		theater_append_wrapped(text, sizeof(text), line);
+	}
+#endif
+	mods_wide_text(text, wide, NUMBEROF(wide));
+	text_set_length(named(details, "theater_details_text", 0), wide, NUMBEROF(wide));
+}
+
+/* "port theater delete" (A on DELETE, or the west button on a replay's
+row): the first press asks, the second deletes the replay chosen (the one
+asked about, unless another was chosen since) */
+static boolean theater_delete(void)
+{
+	char const *name;
+
+	theater_refresh();
+	if (!theater.count)
+		return TRUE;
+	name = theater.names[theater.chosen];
+	if (strcmp(theater.deleting, name))
+	{
+		strcpy(theater.deleting, name);
+		/* (the consoles have no DELETE: their west button's name) */
+#if defined(HALO_SWITCH)
+		snprintf(theater.why, sizeof(theater.why), PORT_TEXT("Press Y again to delete it.", "Appuyez encore sur Y pour supprimer."));
+#elif defined(HALO_PS5)
+		snprintf(theater.why, sizeof(theater.why), PORT_TEXT("Press SQUARE again to delete it.", "Appuyez encore sur CARRÉ pour supprimer."));
+#else
+		snprintf(theater.why, sizeof(theater.why), PORT_TEXT("Press DELETE (or X) again to delete it.", "Appuyez encore sur SUPPRIMER ou X pour supprimer."));
+#endif
+		return TRUE;
+	}
+	theater.deleting[0] = 0;
+	if (network_replay_delete(name))
+	{
+		snprintf(theater.why, sizeof(theater.why), PORT_TEXT("Deleted.", "Supprimé."));
+		platform_log("theater: %s deleted", name);
+		/* (the list again at once: the next one is chosen) */
+		theater.listed = FALSE;
+		theater.chosen_name[0] = 0;
+		theater_refresh();
+	}
+	else
+		snprintf(theater.why, sizeof(theater.why), PORT_TEXT("It could not be deleted.", "Suppression impossible."));
+	return TRUE;
+}
+
+/* "port theater watch" (A on a replay's row): it played
+(network_replay_playback.c: its game loads at the next frame, and the menus
+close with it); why not, in the panel */
+static boolean theater_watch(struct widget_instance *widget)
+{
+	char path[THEATER_TEXT_LENGTH + NETWORK_REPLAY_NAME_SIZE];
+	short place = theater_row_place(theater_row(widget));
+
+	theater_refresh();
+	if (place == NONE)
+		place = theater.chosen;
+	if (place < 0 || place >= theater.count)
+		return TRUE;
+	theater.chosen = place;
+	strcpy(theater.chosen_name, theater.names[place]);
+	network_replay_folder(path, THEATER_TEXT_LENGTH);
+	snprintf(path + strlen(path), sizeof(path) - strlen(path), "/%s", theater.names[place]);
+	if (!network_replay_watch(path, theater.why, sizeof(theater.why)))
+		platform_log("theater: %s: %s", path, theater.why);
+	return TRUE;
+}
+
+/* "port theater record" (A on RECORD) */
+static boolean theater_record(void)
+{
+	return config_write_boolean("network.record_replays", !config_boolean("network.record_replays")) != 0;
+}
+
+/* "port theater export" (A on EXPORT, Android's alone) */
+static boolean theater_export(void)
+{
+#if defined(HALO_ANDROID) && !defined(HALO_SWITCH)
+	char folder[THEATER_TEXT_LENGTH];
+
+	network_replay_folder(folder, sizeof(folder));
+	host_android_export_replays(folder);
+	return TRUE;
+#else
+	return FALSE;
+#endif
+}
+
+/* "port theater import" (A on IMPORT, Android's alone): the replays chosen
+are copied into the folder on the app's own thread, and the list finds them
+at its next refresh */
+static boolean theater_import(void)
+{
+#if defined(HALO_ANDROID) && !defined(HALO_SWITCH)
+	char folder[THEATER_TEXT_LENGTH];
+
+	network_replay_folder(folder, sizeof(folder));
+	host_android_import_replays(folder);
+	return TRUE;
+#else
+	return FALSE;
+#endif
+}
+
 
 /* ---------- Multiplayer (port/assets/menus' PLAN: Create Game > Internet
 or LAN; Join Game > Server Browser (blank, for now), LAN, Direct Link): the
@@ -4662,6 +5153,15 @@ static boolean map_list_back(struct widget_instance *list, boolean *widget_delet
 }
 
 /* Screens consume B before forwarding events to their list children. */
+/* port: screen around a custom map list has no B handler, so this runs
+before that screen closes (ui_widget.c): upstream's lists have no folders
+to step out of, so B always closes the screen. */
+unsigned char menu_port_back(void *screen)
+{
+	(void)screen;
+	return 0;
+}
+
 static boolean mcc_host_back(struct widget_instance *widget, boolean *widget_deleted)
 {
 	struct widget_instance *list = named(widget, "mp_map_select_list_2", 0);
@@ -7441,7 +7941,7 @@ static void browser_details(struct browser_view *view, unsigned long now, int st
 		browser_word(_browser_word_refreshing, view->notice, length);
 	else if (view->selected == NONE)
 	{
-		int newer = p2p_lobby_newer_games();
+		int newer = 0; /* (upstream counts hosts of a newer version here: p2p_lobby_newer_games, not in this fork) */
 
 		if (now - lobby_browser.begin_time < LOBBY_BROWSER_LOOK_TIME)
 			browser_word(_browser_word_looking, view->notice, length);
