@@ -2921,10 +2921,7 @@ mcc_settings:
 		instance_set(instances, BITMAP_GROUP_TAG, build.bitmap_tags[index], menus->bitmaps[index].name, "",
 			bitmap_build(&menus->bitmaps[index], build.bitmap_tags[index]));
 	}
-	/* (the PC version's strings in the language of the Custom Edition the
-	maps come from, its loc.map's, unless English is chosen) */
 	map_loading_pulse();
-	locale = menus_language_maps() && custom_edition_locale_open();
 	for (index = 0; index < menus->string_list_count && !build.failed; index++)
 	{
 		struct halo_menu_strings const *list = &menus->string_lists[index];
