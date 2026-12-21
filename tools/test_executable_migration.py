@@ -129,7 +129,7 @@ static int SDL_GetPathInfo(const char *path, void *unused)
     return stat(path, &info) == 0;
 }
 ''',
-        updater[updater.index("#define UPDATE_REPOSITORY"):updater.index("#define MAXIMUM_CHECK_SIZE")],
+        updater[updater.index("#ifdef HALO_UPDATE_REPOSITORY"):updater.index("#define MAXIMUM_CHECK_SIZE")],
         function(files, "wide_from_utf8") if windows else "",
         *(function(files, name) for name in ("update_replace_file", "update_delete_file",
                                               "update_make_directory", "update_launch")),

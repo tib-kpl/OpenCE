@@ -275,6 +275,18 @@ float halo_screen_pixel_scale(void)
 	return screen_scale[1];
 }
 
+/* (the lines the menus align to: this renderer does not supersample, so the display's pixels) */
+float halo_screen_line_scale(void)
+{
+	return halo_screen_pixel_scale();
+}
+
+/* (the high resolution HUD of mods: drawn like the rest here) */
+void halo_mod_hud_draw(int active)
+{
+	(void)active;
+}
+
 /* how many pixels the screen's targets draw to the Xbox's one, the larger
 of the two ways (the screen effects' convolutions: rasterizer_xbox_screen_effect.c) */
 float halo_screen_scale(void)
