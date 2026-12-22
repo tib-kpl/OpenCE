@@ -56,11 +56,18 @@ def test_score_rows_and_help():
     help_text = strings.find(f"strings[@name='{base}/cap_koth']")
     for index, score in [(7, '25'), (10, '50')]:
         assert choices[index].get('text') == score and score in help_text[7 + index].get('text')
-    assert help_text[7 + len(choices)].get('map') == '7'
-    assert help_text[7 + len(choices) + 2 + 5].get('map') == '9'
+    # strings.xml carries no map= (the parser reads the menus' text as it is): the port's own strings are where
+    # STRING_INSERTS puts them (applied in order: the 5 at the PC list's index 9, then the 14 at its index 7)
+    texts = [string.get('text') for string in help_text]
+    (late_at, late), (early_at, early) = port_settings.STRING_INSERTS[f'{base}/cap_koth']
+    assert (late_at, early_at) == (9, 7) and len(early) == len(choices)
+    assert texts[7:7 + len(early)] == early
+    assert texts[7 + len(early) + 2:7 + len(early) + 2 + len(late)] == late
     indicator = port_settings.INDICATOR_EDIT
     assert strings.find(f"strings[@name='{indicator}/var_radar display']")[3].get('text') == 'IN VIEW'
-    assert strings.find(f"strings[@name='{indicator}/cap_indicator_options']")[4].get('map') == '3'
+    (at, added), = port_settings.STRING_INSERTS[f'{indicator}/cap_indicator_options']
+    shown = [string.get('text') for string in strings.find(f"strings[@name='{indicator}/cap_indicator_options']")]
+    assert shown[at:at + len(added)] == added
 
 
 @pytest.mark.parametrize('fault', [None, 'minutes', 'zero-in-list', 'zero-in-lobby'])

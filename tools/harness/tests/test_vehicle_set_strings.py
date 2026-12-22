@@ -12,7 +12,7 @@ VEHICLE_EDIT = "main_menu/settings_select/multiplayer_setup/vehicle_options_edit
 
 
 def strings(name):
-    """a list's strings: (text, its index in the PC version's list or None)"""
+    """a list's strings: (text, None): strings.xml has no map= (the parser reads its text as it is)"""
     menus = ElementTree.fromstring(read("port/assets/menus/ce/strings.xml").encode("latin-1"))
     for strings in menus.iter("strings"):
         if strings.get("name") == name:
@@ -58,11 +58,11 @@ def test_strings_xml_has_port_settings_inserts():
     that making strings.xml again keeps them"""
     for name in (f"{VEHICLE_EDIT}/var_vehicle_set", f"{VEHICLE_EDIT}/cap_vehicle_options",
                  f"{VEHICLE_EDIT}/vehicle_options_labels"):
-        shown = strings(name)
-        made = [text for text, original in shown if original is not None]
-        for at, texts in port_settings.STRING_INSERTS[name]:
-            made = made[:at] + texts + made[at:]
-        assert made == [text for text, _ in shown], name
+        shown = [text for text, _ in strings(name)]
+        # the inserts went in in order, so they come out in the reverse order: each is where STRING_INSERTS says
+        for at, texts in reversed(port_settings.STRING_INSERTS[name]):
+            assert shown[at:at + len(texts)] == texts, name
+            shown = shown[:at] + shown[at + len(texts):]
 
 
 def test_vehicle_rule_positions():
