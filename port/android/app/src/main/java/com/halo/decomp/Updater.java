@@ -313,7 +313,7 @@ final class Updater {
     }
 
     static File configFile(Activity activity) {
-        File root = activity.getExternalFilesDir(null);
+        File root = GameStorage.root(activity);
 
         return root != null ? new File(root, "config.toml") : null;
     }

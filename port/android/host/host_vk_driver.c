@@ -576,7 +576,7 @@ description says what was opened, on failure error says why */
 static int open_archive(const char *setting, void **library, char *description, size_t description_size,
 	char *error, size_t error_size)
 {
-	const char *external = SDL_GetAndroidExternalStoragePath();
+	const char *external = host_android_external_path();
 	const char *internal = SDL_GetAndroidInternalStoragePath();
 	char archive_path[1024], directory[1024], native[1024], path[1024];
 	char library_name[256], name[160], version[160];

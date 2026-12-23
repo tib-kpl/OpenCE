@@ -41,6 +41,10 @@ void host_log(int priority, const char *text);
 void host_exit(int code) __attribute__((noreturn));
 int host_errno(void);
 
+/* the app's data folder: HALO_EXTERNAL_ROOT (the volume the player chose in the
+launcher, GameStorage.java), else SDL's external storage path (host_main.c) */
+const char *host_android_external_path(void);
+
 /* logs, shows the message to the player and terminates */
 void host_fatal(const char *format, ...) __attribute__((format(printf, 1, 2), noreturn));
 

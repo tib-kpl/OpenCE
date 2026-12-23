@@ -625,6 +625,13 @@ static void unpack_asset(const char *name)
 	SDL_free(data);
 }
 
+const char *host_android_external_path(void)
+{
+	const char *chosen = getenv("HALO_EXTERNAL_ROOT");
+
+	return chosen && *chosen ? chosen : SDL_GetAndroidExternalStoragePath();
+}
+
 /* the thread that runs the game: passes the display and its density, the
 time zone and the data and save folders to the guest through its
 environment, chooses the write tracking (page protection, or page hashes when
@@ -646,7 +653,7 @@ static void *game_main(void *unused)
 
 	(void)unused;
 	clock_gettime(CLOCK_MONOTONIC, &log_started);
-	external = SDL_GetAndroidExternalStoragePath();
+	external = host_android_external_path();
 	if (!external)
 		host_fatal("Android storage is unavailable: %s", SDL_GetError());
 	snprintf(data_root, sizeof(data_root), "%s", external);

@@ -38,7 +38,9 @@ import java.util.Locale;
  * Starts the game once its data is in place.
  *
  * The game reads the Xbox game data (the folder holding maps/) from the
- * app's external files directory, /sdcard/Android/data/com.halo.decomp/files.
+ * app's external files directory, /sdcard/Android/data/com.halo.decomp/files
+ * (on the internal storage by default; the player can choose the SD card's
+ * one instead, GameStorage).
  * If it is missing, this screen lets the player pick an Xbox disc image of
  * the game (.xiso or .iso, any version) with the system file picker, and
  * copies its maps folder there (XisoExtractor), as the desktop games do; or
@@ -70,7 +72,7 @@ public class LauncherActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         HaloActivity.makeDumpable();
-        dataRoot = getExternalFilesDir(null);
+        dataRoot = GameStorage.root(this);
         // created by the app, so that files pushed into it with adb stay
         // readable (a directory adb creates there belongs to the shell user)
         if (dataRoot != null)
@@ -491,6 +493,8 @@ public class LauncherActivity extends Activity {
         setupUi.row(t("Importer des cartes MCC", "Import MCC maps"),
                 t("Cartes de The Master Chief Collection", "Maps from The Master Chief Collection"), false, "",
                 () -> startActivity(new Intent(this, MccImportActivity.class)));
+        setupUi.row(t("Emplacement des données", "Data location"),
+                dataRoot != null ? dataRoot.getAbsolutePath() : "", false, "", this::chooseStorage);
         TextView description = setupUi.label(t("Tous les disques Xbox de Halo: Combat Evolved sont pris en charge. "
             + "L’import copie les fichiers dans le stockage de l’application (environ 1,8 Go). Vous pourrez ensuite retirer l’image disque.",
             "All Xbox Halo: Combat Evolved discs are supported. Import copies the files into the app's storage (about 1.8 GB). You can remove the disc image afterwards."), 13, HaloSettingsUi.MUTED);
@@ -507,6 +511,42 @@ public class LauncherActivity extends Activity {
         status = setupUi.status;
         status.setText(t("A  Choisir     L1 / R1  Rubriques     B  Retour", "A  Select     L1 / R1  Categories     B  Back"));
         setupUi.content.post(setupUi::focusContent);
+    }
+
+    /**
+     * Lets the player pick the volume (internal storage, SD card) that holds
+     * the game's data folder, with each one's free space. Data already
+     * imported stays where it is: it is not moved.
+     */
+    private void chooseStorage() {
+        final java.util.List<GameStorage.Volume> volumes = GameStorage.volumes(this);
+        String[] labels = new String[volumes.size()];
+        int current = 0;
+
+        for (int index = 0; index < labels.length; index++) {
+            GameStorage.Volume volume = volumes.get(index);
+
+            labels[index] = (volume.internal ? t("Stockage interne", "Internal storage")
+                : t("Carte SD / USB", "SD card / USB") + (labels.length > 2 ? " " + index : ""))
+                + " - " + t("libre : ", "free: ") + (volume.free >> 20) / 1024.0 + " " + t("Go", "GB");
+            if (volume.dir.equals(dataRoot))
+                current = index;
+        }
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(t("Emplacement des données du jeu", "Where the game data is installed"))
+            .setSingleChoiceItems(labels, current, (dialog, which) -> {
+                dialog.dismiss();
+                GameStorage.choose(this, volumes.get(which).dir);
+                dataRoot = GameStorage.root(this);
+                new File(dataRoot, "maps").mkdirs();
+                passOnHardwareId();
+                if (haveData() && !importRequested)
+                    startGameAfterDriver();
+                else
+                    buildInterface();
+            })
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
     }
 
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {

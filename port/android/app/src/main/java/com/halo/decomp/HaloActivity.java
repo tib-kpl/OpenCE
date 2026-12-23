@@ -283,6 +283,7 @@ public class HaloActivity extends SDLActivity implements InputManager.InputDevic
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         makeDumpable();
+        GameStorage.exportToNative(this);
         super.onCreate(savedInstanceState);
         if (savedInstanceState != null) {
             pendingLayoutExport = savedInstanceState.getString("pending-layout-export");

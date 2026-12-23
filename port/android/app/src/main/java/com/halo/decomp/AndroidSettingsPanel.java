@@ -54,7 +54,7 @@ final class AndroidSettingsPanel extends android.content.ContextWrapper {
             dialog.setCanceledOnTouchOutside(false);
             dialog.setOnDismissListener(ignored -> close());
         }
-        dataRoot = getExternalFilesDir(null);
+        dataRoot = GameStorage.root(activity);
         config = dataRoot != null ? new File(dataRoot, "config.toml") : null;
         Updater.moveToVulkanDefault(dataRoot);
         Updater.migrateLegacyDriver(dataRoot);
