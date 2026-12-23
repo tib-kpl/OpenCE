@@ -155,6 +155,11 @@ final class AndroidSettingsPanel extends android.content.ContextWrapper {
                     .putExtra(LauncherActivity.EXTRA_IMPORT, true)
                     .putExtra(LauncherActivity.EXTRA_PICK_IMAGE, true)
                     .putExtra(EXTRA_FROM_GAME, fromGame)));
+            ui.row(t("Stockage et cartes MCC", "Storage and MCC maps"),
+                t("Emplacement des données, import de cartes, écran de démarrage", "Data location, map import, start-up screen"),
+                false, "", () -> startActivity(new Intent(this, LauncherActivity.class)
+                    .putExtra(LauncherActivity.EXTRA_SETUP, true)
+                    .putExtra(EXTRA_FROM_GAME, fromGame)));
             ui.content.addView(ui.label(t("Les disques européens sont pris en charge, y compris les fichiers français. "
                 + "Les cartes et mods supplémentaires s’importent depuis les menus du jeu.",
                 "European discs are supported, including French game data. Additional maps and mods can be imported from the game's menus."), 13, HaloSettingsUi.MUTED));

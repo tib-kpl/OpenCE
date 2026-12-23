@@ -60,7 +60,7 @@ public class LauncherActivity extends Activity {
     static final String EXTRA_PICK_IMAGE = "com.halo.decomp.PICK_IMAGE";
     /** set by the "Graphics" launcher shortcut: GraphicsActivity (OpenGL ES or Vulkan, and its driver) */
     static final String EXTRA_GRAPHICS = "com.halo.decomp.GRAPHICS";
-    /** set by the "Setup" icon: show this screen even with the game data in place */
+    /** set by the in-game settings panel (Start+Select): show this screen even with the game data in place */
     static final String EXTRA_SETUP = "com.halo.decomp.SETUP";
     private static final String PREF_ALWAYS_SHOW = "always_show_setup";
     private boolean importRequested;
@@ -88,11 +88,7 @@ public class LauncherActivity extends Activity {
             finish();
             return;
         }
-        // the "Halo CE Setup" icon is an alias of this activity
-        boolean setupIcon = (getComponentName() != null && getComponentName().getClassName().endsWith("SetupLauncher"))
-            || (getIntent() != null && getIntent().getComponent() != null
-                && getIntent().getComponent().getClassName().endsWith("SetupLauncher"));
-        boolean explicitSetup = setupIcon || getIntent() != null && (getIntent().getBooleanExtra(EXTRA_IMPORT, false)
+        boolean explicitSetup = getIntent() != null && (getIntent().getBooleanExtra(EXTRA_IMPORT, false)
             || getIntent().getBooleanExtra(EXTRA_SETUP, false));
         // importRequested: this screen stays up instead of starting the game
         importRequested = explicitSetup || alwaysShowSetup();

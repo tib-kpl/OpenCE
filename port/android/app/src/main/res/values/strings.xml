@@ -5,6 +5,4 @@
     <string name="shortcut_graphics">Graphics</string>
     <string name="graphics_launcher">Halo Graphics</string>
     <string name="mcc_import_label">Import MCC maps</string>
-    <string name="shortcut_setup">Setup</string>
-    <string name="setup_launcher">Halo CE Setup</string>
 </resources>

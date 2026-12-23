@@ -3,6 +3,4 @@
     <string name="shortcut_import">Importer une image disque</string>
     <string name="shortcut_graphics">Graphiques</string>
     <string name="graphics_launcher">Halo Graphiques</string>
-    <string name="shortcut_setup">Configuration</string>
-    <string name="setup_launcher">Halo CE Configuration</string>
 </resources>
