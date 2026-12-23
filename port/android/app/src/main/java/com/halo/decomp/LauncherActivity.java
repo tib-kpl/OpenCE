@@ -63,7 +63,6 @@ public class LauncherActivity extends Activity {
     static final String EXTRA_GRAPHICS = "com.halo.decomp.GRAPHICS";
     /** set by the in-game settings panel (Start+Select): show this screen even with the game data in place */
     static final String EXTRA_SETUP = "com.halo.decomp.SETUP";
-    private static final String PREF_ALWAYS_SHOW = "always_show_setup";
     private boolean importRequested;
     /** the game this screen was opened from has been closed here: Play starts it again */
     private boolean gameClosedHere;
@@ -94,7 +93,7 @@ public class LauncherActivity extends Activity {
         boolean explicitSetup = getIntent() != null && (getIntent().getBooleanExtra(EXTRA_IMPORT, false)
             || getIntent().getBooleanExtra(EXTRA_SETUP, false));
         // importRequested: this screen stays up instead of starting the game
-        importRequested = explicitSetup || alwaysShowSetup();
+        importRequested = explicitSetup;
         if (!explicitSetup && showFailedStart())
             return;
         if (haveData() && !importRequested) {
@@ -158,10 +157,6 @@ public class LauncherActivity extends Activity {
         }
         if (!partial.renameTo(new File(dataRoot, "hardware_id.txt")))
             partial.delete();
-    }
-
-    private boolean alwaysShowSetup() {
-        return getSharedPreferences("launcher", MODE_PRIVATE).getBoolean(PREF_ALWAYS_SHOW, false);
     }
 
     private boolean haveData() {
@@ -592,15 +587,6 @@ public class LauncherActivity extends Activity {
         setupUi.row(t("Importer des cartes MCC", "Import MCC maps"),
                 t("Cartes de The Master Chief Collection", "Maps from The Master Chief Collection"), false, "",
                 () -> whenGameClosed(() -> startActivityForResult(new Intent(this, MccImportActivity.class), MCC_IMPORT)));
-        final Button[] always = new Button[1];
-        always[0] = setupUi.row(t("Toujours afficher cet écran au démarrage", "Always show this screen at start"),
-            alwaysShowSetup() ? t("Activé", "On") : t("Désactivé", "Off"), alwaysShowSetup(), "", () -> {
-                boolean on = !alwaysShowSetup();
-                getSharedPreferences("launcher", MODE_PRIVATE).edit().putBoolean(PREF_ALWAYS_SHOW, on).apply();
-                always[0].setSelected(on);
-                always[0].setText(t("Toujours afficher cet écran au démarrage", "Always show this screen at start")
-                    + "\n" + (on ? t("Activé", "On") : t("Désactivé", "Off")));
-            });
         setupUi.row(t("Emplacement des données", "Data location"),
                 dataRoot != null ? dataRoot.getAbsolutePath() : "", false, "", () -> whenGameClosed(this::chooseStorage));
         TextView description = setupUi.label(t("Tous les disques Xbox de Halo: Combat Evolved sont pris en charge. "

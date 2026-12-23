@@ -156,7 +156,7 @@ final class AndroidSettingsPanel extends android.content.ContextWrapper {
                     .putExtra(LauncherActivity.EXTRA_PICK_IMAGE, true)
                     .putExtra(EXTRA_FROM_GAME, fromGame)));
             ui.row(t("Stockage et cartes MCC", "Storage and MCC maps"),
-                t("Emplacement des données, import de cartes, écran de démarrage", "Data location, map import, start-up screen"),
+                t("Emplacement des données, import de cartes MCC", "Data location, MCC map import"),
                 false, "", () -> startActivity(new Intent(this, LauncherActivity.class)
                     .putExtra(LauncherActivity.EXTRA_SETUP, true)
                     .putExtra(EXTRA_FROM_GAME, fromGame)));
