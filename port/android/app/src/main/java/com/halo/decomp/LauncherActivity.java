@@ -514,8 +514,7 @@ public class LauncherActivity extends Activity {
                 getSharedPreferences("launcher", MODE_PRIVATE).edit().putBoolean(PREF_ALWAYS_SHOW, on).apply();
                 always[0].setSelected(on);
                 always[0].setText(t("Toujours afficher cet écran au démarrage", "Always show this screen at start")
-                    + "
-" + (on ? t("Activé", "On") : t("Désactivé", "Off")));
+                    + "\n" + (on ? t("Activé", "On") : t("Désactivé", "Off")));
             });
         setupUi.row(t("Emplacement des données", "Data location"),
                 dataRoot != null ? dataRoot.getAbsolutePath() : "", false, "", this::chooseStorage);
