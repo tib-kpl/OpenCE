@@ -158,6 +158,8 @@ public final class MccImportActivity extends Activity {
                     worker = null;
                     if (destroyed) return;
                     busy(false);
+                    // LauncherActivity starts the game again after an install it asked for
+                    setResult(RESULT_OK);
                     status.setText("Installed in mcc_maps/" + prepared.destination + ". Start the game to refresh the map list. "
                         + "For mission ordering and progression, enable Campaign Missions in Settings > Online > Map Sharing > MCC Packages "
                         + "(Network Setup in other menu styles). "

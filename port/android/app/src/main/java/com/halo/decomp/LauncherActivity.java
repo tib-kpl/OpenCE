@@ -55,6 +55,7 @@ import java.util.Locale;
 public class LauncherActivity extends Activity {
     private static final int PICK_IMAGE = 1;
     private static final int PROFILE_STORAGE = 2;
+    private static final int MCC_IMPORT = 3;
     /** set by the "Import disc image" launcher shortcut: import even with data in place */
     static final String EXTRA_IMPORT = "com.halo.decomp.IMPORT";
     static final String EXTRA_PICK_IMAGE = "com.halo.decomp.PICK_IMAGE";
@@ -492,11 +493,45 @@ public class LauncherActivity extends Activity {
         }
         new android.app.AlertDialog.Builder(this)
             .setTitle(t("Fermer le jeu ?", "Close the game?"))
-            .setMessage(t("Le jeu va se fermer pour appliquer ce changement. Relancez-le ensuite avec Jouer.",
-                "The game will close to apply this change. Start it again afterwards with Play."))
+            .setMessage(t("Le jeu va se fermer pour appliquer ce changement. La progression non sauvegardée sera perdue. "
+                    + "Le jeu sera relancé automatiquement une fois l'opération réussie.",
+                "The game will close to apply this change. Unsaved progress will be lost. "
+                    + "The game starts again by itself once the operation succeeds."))
             .setPositiveButton(android.R.string.ok, (dialog, which) -> closeGame(action))
             .setNegativeButton(android.R.string.cancel, null)
             .show();
+    }
+
+    /**
+     * After a file action that succeeded with the game closed for it: a short result and a countdown, then the
+     * game starts again; "Stay in setup" cancels that.
+     */
+    private void offerRelaunch(String result) {
+        if (!gameClosedHere || isFinishing() || isDestroyed() || !haveData())
+            return;
+        final String message = result;
+        final int[] left = {3};
+        final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+            .setTitle(t("Opération terminée", "Done"))
+            .setMessage(message + " " + t("Le jeu redémarre dans 3 s.", "The game restarts in 3 s."))
+            .setNegativeButton(t("Rester dans la configuration", "Stay in setup"), null)
+            .setCancelable(true)
+            .create();
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (!dialog.isShowing() || isFinishing() || isDestroyed())
+                return;
+            if (--left[0] <= 0) {
+                dialog.dismiss();
+                startGameAfterDriver();
+            } else {
+                dialog.setMessage(message + " " + t("Le jeu redémarre dans " + left[0] + " s.",
+                    "The game restarts in " + left[0] + " s."));
+                handler.postDelayed(tick[0], 1000);
+            }
+        };
+        dialog.setOnShowListener(d -> handler.postDelayed(tick[0], 1000));
+        dialog.show();
     }
 
     private void closeGame(Runnable action) {
@@ -556,7 +591,7 @@ public class LauncherActivity extends Activity {
             });
         setupUi.row(t("Importer des cartes MCC", "Import MCC maps"),
                 t("Cartes de The Master Chief Collection", "Maps from The Master Chief Collection"), false, "",
-                () -> whenGameClosed(() -> startActivity(new Intent(this, MccImportActivity.class))));
+                () -> whenGameClosed(() -> startActivityForResult(new Intent(this, MccImportActivity.class), MCC_IMPORT)));
         final Button[] always = new Button[1];
         always[0] = setupUi.row(t("Toujours afficher cet écran au démarrage", "Always show this screen at start"),
             alwaysShowSetup() ? t("Activé", "On") : t("Désactivé", "Off"), alwaysShowSetup(), "", () -> {
@@ -615,8 +650,10 @@ public class LauncherActivity extends Activity {
                 passOnHardwareId();
                 if (haveData() && !importRequested)
                     startGameAfterDriver();
-                else
+                else {
                     buildInterface();
+                    offerRelaunch(t("Emplacement des données changé.", "Data location changed."));
+                }
             })
             .setNegativeButton(android.R.string.cancel, null)
             .show();
@@ -641,6 +678,11 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == MCC_IMPORT) {
+            if (resultCode == RESULT_OK)
+                offerRelaunch(t("Cartes MCC installées.", "MCC maps installed."));
+            return;
+        }
         if (requestCode != PICK_IMAGE || resultCode != RESULT_OK || data == null || data.getData() == null)
             return;
         Uri image = data.getData();
@@ -694,7 +736,12 @@ public class LauncherActivity extends Activity {
                 setGameLanguage(deviceGameLanguage());
             }
             handler.post(() -> {
-                if (haveData()) {
+                if (haveData() && gameClosedHere) {
+                    progress.setVisibility(View.GONE);
+                    pick.setEnabled(true);
+                    status.setText(t("Image disque importée.", "Disc image imported."));
+                    offerRelaunch(t("Image disque importée.", "Disc image imported."));
+                } else if (haveData()) {
                     startGameAfterDriver();
                 } else {
                     fail("The extraction finished but maps/ui.map is missing.");
