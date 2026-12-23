@@ -64,6 +64,8 @@ public class LauncherActivity extends Activity {
     static final String EXTRA_SETUP = "com.halo.decomp.SETUP";
     private static final String PREF_ALWAYS_SHOW = "always_show_setup";
     private boolean importRequested;
+    /** the game this screen was opened from has been closed here: Play starts it again */
+    private boolean gameClosedHere;
 
     private File dataRoot;
     private TextView status;
@@ -469,8 +471,58 @@ public class LauncherActivity extends Activity {
 
     private HaloSettingsUi setupUi;
 
+    private boolean gameRunning() {
+        android.app.ActivityManager manager = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        java.util.List<android.app.ActivityManager.RunningAppProcessInfo> processes = manager.getRunningAppProcesses();
+        if (processes != null)
+            for (android.app.ActivityManager.RunningAppProcessInfo process : processes)
+                if (process.processName.equals(getPackageName() + ":game"))
+                    return true;
+        return false;
+    }
+
+    /**
+     * File actions (data location, disc image, MCC maps) while the game runs: after a confirmation the
+     * game is closed, and the action then goes on by itself; Play starts the game again afterwards.
+     */
+    private void whenGameClosed(Runnable action) {
+        if (!gameRunning()) {
+            action.run();
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(t("Fermer le jeu ?", "Close the game?"))
+            .setMessage(t("Le jeu va se fermer pour appliquer ce changement. Relancez-le ensuite avec Jouer.",
+                "The game will close to apply this change. Start it again afterwards with Play."))
+            .setPositiveButton(android.R.string.ok, (dialog, which) -> closeGame(action))
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
+    }
+
+    private void closeGame(Runnable action) {
+        status.setText(t("Fermeture du jeu…", "Closing the game…"));
+        sendBroadcast(new Intent(HaloActivity.ACTION_QUIT).setPackage(getPackageName()));
+        final long deadline = android.os.SystemClock.uptimeMillis() + 15000;
+        handler.post(new Runnable() {
+            @Override public void run() {
+                if (isFinishing() || isDestroyed())
+                    return;
+                if (!gameRunning()) {
+                    gameClosedHere = true;
+                    buildInterface();
+                    action.run();
+                } else if (android.os.SystemClock.uptimeMillis() > deadline) {
+                    status.setText(t("Le jeu ne s'est pas fermé. Fermez-le puis réessayez.",
+                        "The game did not close. Close it and try again."));
+                } else {
+                    handler.postDelayed(this, 200);
+                }
+            }
+        });
+    }
+
     private void buildInterface() {
-        boolean fromGame = getIntent().getBooleanExtra(GraphicsActivity.EXTRA_FROM_GAME, false);
+        boolean fromGame = !gameClosedHere && getIntent().getBooleanExtra(GraphicsActivity.EXTRA_FROM_GAME, false);
         setupUi = new HaloSettingsUi(this, t("PARAMÈTRES", "SETTINGS"),
             t("Halo: Combat Evolved · configuration Android", "Halo: Combat Evolved · Android setup"),
             fromGame ? t("B  Reprendre", "B  Resume") : t("Lancer le jeu", "Start game"), () -> {
@@ -495,14 +547,16 @@ public class LauncherActivity extends Activity {
                 : t("Installez les données de votre disque Xbox pour jouer.", "Install your Xbox disc data to play."));
         pick = setupUi.row(t("Importer le jeu", "Import game data"),
             t("Choisir une image disque · .iso / .xiso", "Choose a disc image · .iso / .xiso"), false, "", () -> {
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
-                startActivityForResult(intent, PICK_IMAGE);
+                whenGameClosed(() -> {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    startActivityForResult(intent, PICK_IMAGE);
+                });
             });
         setupUi.row(t("Importer des cartes MCC", "Import MCC maps"),
                 t("Cartes de The Master Chief Collection", "Maps from The Master Chief Collection"), false, "",
-                () -> startActivity(new Intent(this, MccImportActivity.class)));
+                () -> whenGameClosed(() -> startActivity(new Intent(this, MccImportActivity.class))));
         final Button[] always = new Button[1];
         always[0] = setupUi.row(t("Toujours afficher cet écran au démarrage", "Always show this screen at start"),
             alwaysShowSetup() ? t("Activé", "On") : t("Désactivé", "Off"), alwaysShowSetup(), "", () -> {
@@ -513,7 +567,7 @@ public class LauncherActivity extends Activity {
                     + "\n" + (on ? t("Activé", "On") : t("Désactivé", "Off")));
             });
         setupUi.row(t("Emplacement des données", "Data location"),
-                dataRoot != null ? dataRoot.getAbsolutePath() : "", false, "", this::chooseStorage);
+                dataRoot != null ? dataRoot.getAbsolutePath() : "", false, "", () -> whenGameClosed(this::chooseStorage));
         TextView description = setupUi.label(t("Tous les disques Xbox de Halo: Combat Evolved sont pris en charge. "
             + "L’import copie les fichiers dans le stockage de l’application (environ 1,8 Go). Vous pourrez ensuite retirer l’image disque.",
             "All Xbox Halo: Combat Evolved discs are supported. Import copies the files into the app's storage (about 1.8 GB). You can remove the disc image afterwards."), 13, HaloSettingsUi.MUTED);

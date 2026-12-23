@@ -285,6 +285,7 @@ public class HaloActivity extends SDLActivity implements InputManager.InputDevic
         makeDumpable();
         GameStorage.exportToNative(this);
         super.onCreate(savedInstanceState);
+        registerQuitReceiver();
         if (savedInstanceState != null) {
             pendingLayoutExport = savedInstanceState.getString("pending-layout-export");
             pendingReplaysFolder = savedInstanceState.getString("pending-replays-folder");
@@ -1396,6 +1397,11 @@ public class HaloActivity extends SDLActivity implements InputManager.InputDevic
 
     @Override
     protected void onDestroy() {
+        try {
+            unregisterReceiver(quitReceiver);
+        } catch (IllegalArgumentException e) {
+            // not registered
+        }
         if (androidSettings != null) androidSettings.dispose();
         if (settingsShortcut != null) settingsShortcut.reset();
         if (settingsInput != null) settingsInput.unregisterInputDeviceListener(this);
@@ -1406,6 +1412,33 @@ public class HaloActivity extends SDLActivity implements InputManager.InputDevic
             multicastLock.release();
         multicastLock = null;
         super.onDestroy();
+        // the launcher asked for the game to close (a file action from the setup screen): the engine
+        // cannot be started twice in one process (fixed addresses, native state), so the process ends
+        // here and the next start is a new one
+        if (quitRequested)
+            android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    /** sent by the launcher (LauncherActivity.closeGame): finish the game, then end this process */
+    static final String ACTION_QUIT = "com.halo.decomp.QUIT_GAME";
+    private boolean quitRequested;
+    private final android.content.BroadcastReceiver quitReceiver = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            quitRequested = true;
+            finish();
+            // the engine had its time to stop (SDL joins its thread in onDestroy); if it hangs, the
+            // process ends anyway
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                () -> android.os.Process.killProcess(android.os.Process.myPid()), 6000);
+        }
+    };
+
+    private void registerQuitReceiver() {
+        android.content.IntentFilter filter = new android.content.IntentFilter(ACTION_QUIT);
+        if (Build.VERSION.SDK_INT >= 33)
+            registerReceiver(quitReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        else
+            registerReceiver(quitReceiver, filter);
     }
 
     /**
