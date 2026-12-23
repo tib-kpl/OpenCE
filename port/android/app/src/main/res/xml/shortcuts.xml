@@ -38,4 +38,18 @@
             android:targetPackage="com.halo.decomp"
             android:targetClass="com.halo.decomp.MccImportActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="setup"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_setup">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.halo.decomp"
+            android:targetClass="com.halo.decomp.LauncherActivity">
+            <extra
+                android:name="com.halo.decomp.SETUP"
+                android:value="true" />
+        </intent>
+    </shortcut>
 </shortcuts>
