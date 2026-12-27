@@ -208,25 +208,6 @@ them, each five ints (x0, y0, x1, y1 in ten-thousandths of the screen, and
 the game's controller button it holds down) */
 void host_touch_targets(const int *targets, int count);
 
-/* ---------- the server browser's master servers (host_https.c) */
-
-/* host_https_get's buffers' sizes and its answer, 32-bit members alone (the
-hosts' struct host_https_sizes): a call of nine arguments would put pointers
-on the stack */
-struct host_https_sizes
-{
-	int headers_size;
-	int body_capacity;
-	int error_size;
-	/* the answer: its status, and how much of the body came */
-	int status;
-	int body_size;
-};
-/* a GET of an https:// url (port/linux/src/master_list.c): 1 with the
-status, the headers ("Name: value" lines) and up to body_capacity bytes of
-the body (its size in body_size), else 0 and why in error */
-int host_https_get(const char *url, char *headers, char *body, char *error, struct host_https_sizes *sizes);
-
 /* ---------- a replay's records, kept in the host's memory (host_replay.c;
 port/linux/game/network_replay_playback.c) */
 

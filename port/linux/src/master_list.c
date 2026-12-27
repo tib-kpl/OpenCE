@@ -460,16 +460,9 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 }
 #elif defined(HALO_ANDROID) || defined(HALO_PS5)
 /* the app's host (port/android/host/host_https.c; the Switch's,
-port/switch/host/host_https.c), as port/android/guest/runtime/guest_host.h */
-struct host_https_sizes
-{
-	int headers_size;
-	int body_capacity;
-	int error_size;
-	int status;
-	int body_size;
-};
-int host_https_get(const char *url, char *headers, char *body, char *error, struct host_https_sizes *sizes);
+port/switch/host/host_https.c), as port/android/include/host_https.h */
+int host_https_get(const char *url, int *status, char *headers, int headers_size, char *body, int body_capacity,
+	int *body_size, const char *request_headers);
 
 static int fetch(const char *url, struct fetched *fetched, int maximum)
 {
@@ -477,21 +470,20 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 	/* (each call's own: a thread of an earlier opening of the browser's may
 	be fetching too) */
 	char *headers = malloc(HEADERS_SIZE);
-	char error[256];
-	struct host_https_sizes sizes = { HEADERS_SIZE, maximum, (int)sizeof(error), 0, 0 };
+	int body_size = 0;
 
-	/* (the app's host has no request headers: a range is not asked for) */
-	fetched->body = fetched->range_start ? NULL : malloc(maximum + 1);
-	if (!headers || !fetched->body || !host_https_get(url, headers, fetched->body, error, &sizes))
+	fetched->body = malloc(maximum + 1);
+	if (!headers || !fetched->body || !host_https_get(url, &fetched->status, headers, HEADERS_SIZE, fetched->body,
+		maximum, &body_size, fetched->range_start ? fetched->headers : NULL) ||
+		body_size < 0 || body_size > maximum)
 	{
 		free(headers);
 		free(fetched->body);
 		fetched->body = NULL;
 		return 0;
 	}
-	fetched->status = sizes.status;
-	fetched->body[sizes.body_size] = 0;
-	fetched->size = (unsigned long)sizes.body_size;
+	fetched->body[body_size] = 0;
+	fetched->size = (unsigned long)body_size;
 	header_value(headers, "Content-Range", fetched->range, sizeof(fetched->range));
 	header_value(headers, "Signature", fetched->signature, sizeof(fetched->signature));
 	header_value(headers, "Signature-Key", fetched->key, sizeof(fetched->key));

@@ -561,19 +561,22 @@ static int collect(void *context, const void *data, size_t size, long long total
 	return 1;
 }
 
-int host_https_get(const char *url, char *headers, char *body, char *error, struct host_https_sizes *sizes)
+int host_https_get(const char *url, int *status, char *headers, int headers_size, char *body, int body_capacity,
+	int *body_size, const char *request_headers)
 {
-	struct collected collected = { body, sizes->body_capacity > 0 ? sizes->body_capacity : 0, 0 };
+	struct collected collected = { body, body_capacity > 0 ? body_capacity : 0, 0 };
+	char error[256];
 	int answer;
 
-	sizes->status = 0;
-	sizes->body_size = 0;
-	answer = fetch(url, 1, collect, &collected, NULL, 0, headers,
-		sizes->headers_size > 0 ? (size_t)sizes->headers_size : 0, error,
-		sizes->error_size > 0 ? (size_t)sizes->error_size : 0);
+	*status = 0;
+	*body_size = 0;
+	if (request_headers && request_headers[0])
+		return 0;
+	answer = fetch(url, 1, collect, &collected, NULL, 0, headers, headers_size > 0 ? (size_t)headers_size : 0, error,
+		sizeof(error));
 	if (answer < 0)
 		return 0;
-	sizes->status = answer;
-	sizes->body_size = collected.size;
+	*status = answer;
+	*body_size = collected.size;
 	return 1;
 }

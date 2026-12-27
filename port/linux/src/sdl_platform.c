@@ -1523,6 +1523,7 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 		platform_window_color_refused();
 		return platform_video_initialize(width, height);
 	}
+#endif
 	/* the game's icon, which the desktop shows for the window (on Windows
 	also OpenCE.exe's own, port/windows/halo.rc; a web page has its own; not
 	a guest's, which reaches no SDL surfaces) */
