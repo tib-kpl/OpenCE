@@ -455,6 +455,16 @@ long halo_shadow_map_scale(void)
 	return 1;
 }
 
+/* upstream's surface bloom (d3d8_gl.c): not in this renderer yet, the game draws as it did without it */
+void halo_surface_bloom_lightmap(int sand)
+{
+	(void)sand;
+}
+
+void halo_surface_bloom_end(void)
+{
+}
+
 /* upstream's screen bloom (d3d8_gl.c's xgpu_post_bloom): not in this renderer yet, the game draws as it did without it */
 int halo_screen_bloom_active(void)
 {

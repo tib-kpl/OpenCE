@@ -23,7 +23,7 @@ def generated(fault=None):
     # (from where the death is announced: what it does before is the respawn's and the teams')
     announce = killed[killed.index('\tif (!dead_player->quit_out_of_game)\n\t{\n\t\tif (killing_player_index == NONE)'):]
     code = '\n'.join([
-        *(function(engine, name) for name in ('multiplayer_message', 'game_show_score_one_player',
+        *(function(engine, name) for name in ('game_engine_player_heard', 'multiplayer_message', 'game_show_score_one_player',
                                               'game_show_score_extended', 'game_engine_kill_feed_enabled',
                                               'game_engine_kill_feed_show')),
         'static void announce(long killing_player_index, long killing_object_index, long dead_player_index,\n'

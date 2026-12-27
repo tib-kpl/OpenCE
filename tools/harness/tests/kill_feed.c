@@ -137,6 +137,9 @@ static boolean multiplayer_message_internal(long player_index, long message, lon
 	return TRUE;
 }
 
+/* (no replay is played back: nobody is watched) */
+static long network_replay_watched_player(void) { return NONE; }
+
 /* The separate HUD test exercises a full message list. */
 #define hud_print_kill_feed_message hud_print_message
 #include "under_test.inc"

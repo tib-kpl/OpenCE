@@ -65,9 +65,11 @@ def test_score_rows_and_help():
     assert texts[7 + len(early) + 2:7 + len(early) + 2 + len(late)] == late
     indicator = port_settings.INDICATOR_EDIT
     assert strings.find(f"strings[@name='{indicator}/var_radar display']")[3].get('text') == 'IN VIEW'
-    (at, added), = port_settings.STRING_INSERTS[f'{indicator}/cap_indicator_options']
+    # (applied in order: the kill feed's help at the PC list's index 8, then the in-view line at its index 3)
+    (kill_at, kill_help), (at, added) = port_settings.STRING_INSERTS[f'{indicator}/cap_indicator_options']
     shown = [string.get('text') for string in strings.find(f"strings[@name='{indicator}/cap_indicator_options']")]
     assert shown[at:at + len(added)] == added
+    assert shown[kill_at + len(added):kill_at + len(added) + len(kill_help)] == kill_help
 
 
 @pytest.mark.parametrize('fault', [None, 'minutes', 'zero-in-list', 'zero-in-lobby'])

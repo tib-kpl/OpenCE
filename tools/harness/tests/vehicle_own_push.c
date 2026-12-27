@@ -142,6 +142,11 @@ static boolean distributed_get_death(short index, byte *killer, boolean *friendl
 }
 static struct player_datum *player_get(long index) { return NULL; }
 static long game_engine_network_player_score(long index) { return 0; }
+static void network_replay_playback_damage(long object_index, long owner_player_index, long owner_object_index,
+	real_point3d const *origin)
+{
+	(void)object_index; (void)owner_player_index; (void)owner_object_index; (void)origin;
+}
 
 #include "under_test.inc"
 
