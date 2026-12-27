@@ -13,7 +13,6 @@ from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1] / "port/assets/menus"
 BASE_FRAMES = {
-    "shell/main_menu/multiplayer_type_select/mp_options": 3,
     "shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options": 9,
 }
 

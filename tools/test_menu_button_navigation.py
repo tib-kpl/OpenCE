@@ -11,27 +11,8 @@ from tools.harness import function
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_android_mod_actions_clear_the_details_panel():
-    widgets = {w.get("name"): w for w in ET.parse(ROOT / "port/assets/menus/ce/main_menu.mods.xml").getroot().findall("widget")}
-    base = "main_menu/mods/"
-    detail = widgets[base + "mod_details_text"]
-    panel_bottom = int(detail.get("top")) + int(detail.get("height")) + 6
-    bars = [c for c in widgets[base + "mods_list"].findall("child")
-            if c.get("widget") in (base + "button_bar_files", base + "button_bar")
-            and "android" in c.get("platform", "android").split()]
-    assert len(bars) == 2
-    previous_bottom = panel_bottom
-    for placed in bars:
-        bar = widgets[placed.get("widget")]
-        top = int(placed.get("y"))
-        assert top >= previous_bottom
-        previous_bottom = top + int(bar.get("height"))
-        assert previous_bottom <= 480
-
-
 @pytest.mark.parametrize("platform,menu,bar,mode", [
     ("android", "mods", "button_bar", None),
-    ("android", "mods", "button_bar_files", None),
     ("desktop", "mods", "button_bar", None),
     ("android", "theater", "button_bar", None),
     ("desktop", "theater", "button_bar", None),

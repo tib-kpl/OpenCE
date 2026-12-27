@@ -460,9 +460,30 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 }
 #elif defined(HALO_ANDROID) || defined(HALO_PS5)
 /* the app's host (port/android/host/host_https.c; the Switch's,
-port/switch/host/host_https.c), as port/android/include/host_https.h */
-int host_https_get(const char *url, int *status, char *headers, int headers_size, char *body, int body_capacity,
-	int *body_size, const char *request_headers);
+port/switch/host/host_https.c), as port/android/include/host_https.h (the
+PS5's guest does not include it) */
+#ifndef HOST_HTTPS_H
+#define HOST_HTTPS_H
+/* host_https_get's buffers' sizes and its answer, 32-bit members alone (the
+hosts' struct host_https_sizes, port/android/host, port/switch/host): a
+call of more than six arguments would put pointers on the stack */
+struct host_https_sizes
+{
+	int headers_size;
+	int body_capacity;
+	int error_size;
+	/* the answer: its status, and how much of the body came */
+	int status;
+	int body_size;
+};
+/* a GET of an https:// url (port/linux/src/master_list.c): 1 with the
+status, the headers ("Name: value" lines) and up to body_capacity bytes of
+the body (its size in body_size), else 0 and why in error; request_headers
+(NULL for none) are header lines sent with it, which a host may
+refuse (0) */
+int host_https_get(const char *url, char *headers, char *body, char *error, struct host_https_sizes *sizes,
+	const char *request_headers);
+#endif
 
 static int fetch(const char *url, struct fetched *fetched, int maximum)
 {
@@ -470,20 +491,21 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 	/* (each call's own: a thread of an earlier opening of the browser's may
 	be fetching too) */
 	char *headers = malloc(HEADERS_SIZE);
-	int body_size = 0;
+	char error[256];
+	struct host_https_sizes sizes = { HEADERS_SIZE, maximum, (int)sizeof(error), 0, 0 };
 
 	fetched->body = malloc(maximum + 1);
-	if (!headers || !fetched->body || !host_https_get(url, &fetched->status, headers, HEADERS_SIZE, fetched->body,
-		maximum, &body_size, fetched->range_start ? fetched->headers : NULL) ||
-		body_size < 0 || body_size > maximum)
+	if (!headers || !fetched->body ||
+		!host_https_get(url, headers, fetched->body, error, &sizes, fetched->range_start ? fetched->headers : NULL))
 	{
 		free(headers);
 		free(fetched->body);
 		fetched->body = NULL;
 		return 0;
 	}
-	fetched->body[body_size] = 0;
-	fetched->size = (unsigned long)body_size;
+	fetched->status = sizes.status;
+	fetched->body[sizes.body_size] = 0;
+	fetched->size = (unsigned long)sizes.body_size;
 	header_value(headers, "Content-Range", fetched->range, sizeof(fetched->range));
 	header_value(headers, "Signature", fetched->signature, sizeof(fetched->signature));
 	header_value(headers, "Signature-Key", fetched->key, sizeof(fetched->key));

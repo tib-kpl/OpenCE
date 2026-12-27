@@ -209,15 +209,11 @@ MENU_ICONS = {
     "shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__5": ("video.svg", 49),
     "shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__6": ("internet.svg", 24),
     "shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__9": ("gameplay.svg", 24),
-    "shell/main_menu/multiplayer_type_select/mp_options__0": ("internet.svg", 24),
-    "shell/main_menu/multiplayer_type_select/mp_options__1": ("lan.svg", 24),
-    "shell/main_menu/multiplayer_type_select/mp_options__6": ("gametypes.svg", 24),
 }
 # the frames a picture has past the PC version's, for the rows it has past them: the number of the frame's file (another
 # frame's for the same picture again, a MENU_ICONS' for a new one), or None for nothing. Multiplayer's Create Internet,
 # Create LAN, Co-op and Edit Gametypes; the profile settings' Gameplay
 MENU_EXTRA_FRAMES = {
-    "shell/main_menu/multiplayer_type_select/mp_options": [0, 1, None, 6],
     "shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options": [9],
 }
 MENU_ICON_ARTWORK = 302

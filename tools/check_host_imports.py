@@ -70,6 +70,7 @@ IMPORT_LISTS = [
 ]
 LISTED_DECLARATIONS = [
     Path("port/android/guest/runtime/guest_host.h"),
+    Path("port/android/include/host_https.h"),
     Path("port/linux/host/guest_desktop.c"),
     Path("port/linux/src/xgpu.h"),
     # the Android app's Vulkan renderer's (host_imports_vk.list), the

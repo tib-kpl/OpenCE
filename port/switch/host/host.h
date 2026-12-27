@@ -418,8 +418,18 @@ int host_https_fetch(const char *url, int follow_redirects, host_https_body body
 status, its headers and its body cut to body_capacity, as Android's
 port/android/host/host_https.c (port/android/include/host_https.h); 1 if an answer
 came. Request headers are not sent: a call with some is refused */
-int host_https_get(const char *url, int *status, char *headers, int headers_size, char *body, int body_capacity,
-	int *body_size, const char *request_headers);
+struct host_https_sizes
+{
+	int headers_size;
+	int body_capacity;
+	int error_size;
+	/* the answer: its status, and how much of the body came */
+	int status;
+	int body_size;
+};
+typedef char host_https_sizes_size_check[sizeof(struct host_https_sizes) == 20 ? 1 : -1];
+int host_https_get(const char *url, char *headers, char *body, char *error, struct host_https_sizes *sizes,
+	const char *request_headers);
 /* how many seconds the clock of the servers asked is ahead of this
 console's (behind if negative), from the last answer; 0 if none has come */
 int host_https_clock_offset(long long *seconds);
