@@ -65,8 +65,7 @@ int main(int argc, char **argv)
     else CASE("splitscreen")
     {
         splitscreen = TRUE;
-        expected = "connected_pregame_screen";  /* (the fork: the PC menus' lobby, countdown paused) */
-        expect_pause = TRUE;
+        expected = "splitscreen_map_select_postgame_wrapper";
     }
     else CASE("pc-split")
     {
@@ -83,8 +82,7 @@ int main(int argc, char **argv)
     else CASE("quickstart")
     {
         splitscreen = quickstart = TRUE;
-        expected = "connected_pregame_screen";
-        expect_pause = TRUE;
+        expected = "splitscreen_pregame_wrapper_normal";
     }
     else CASE("pc-quickstart")
     {
