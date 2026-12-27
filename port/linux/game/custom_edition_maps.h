@@ -22,6 +22,8 @@ ui_widget.c ask this file for their names, descriptions and pictures.
 #ifndef __CUSTOM_EDITION_MAPS_H
 #define __CUSTOM_EDITION_MAPS_H
 
+#include "../src/custom_edition_folders.h"
+
 /* ---------- constants */
 
 /* the most CE multiplayer maps the level list holds, which every map list
@@ -29,13 +31,26 @@ ui_widget.c ask this file for their names, descriptions and pictures.
 indices fit before the campaigns' (custom_edition_maps.c) */
 #define CUSTOM_EDITION_MAPS_MAXIMUM 8192
 
-/* a subfolder of custom_maps, named on a map that was found in one (empty
-when the map is in the maps folder itself). One level of folders. */
-#define CUSTOM_EDITION_MAP_CATEGORY_LENGTH 64
-
 /* ---------- structures */
 
 struct bitmap_data;
+
+/* The menu groups the flat level list. The first folder_count rows each
+refer to a map in that folder, the remaining rows to playable maps. */
+struct custom_edition_map_browser
+{
+	boolean campaign;
+	short count, folder_count, chosen;
+	short entries[CUSTOM_EDITION_MAPS_MAXIMUM];
+	char folder[CUSTOM_EDITION_FOLDER_SIZE];
+	char selected[CUSTOM_EDITION_FOLDER_SIZE];
+};
+
+void custom_edition_browser_open(struct custom_edition_map_browser *browser, boolean campaign, short last_map);
+boolean custom_edition_browser_enter(struct custom_edition_map_browser *browser, short row);
+boolean custom_edition_browser_back(struct custom_edition_map_browser *browser);
+short custom_edition_browser_map(struct custom_edition_map_browser const *browser, short row);
+void custom_edition_browser_text(struct custom_edition_map_browser const *browser, short row, wchar_t *text, short size);
 
 /* ---------- prototypes/CUSTOM_EDITION_MAPS.C */
 
@@ -52,18 +67,8 @@ which shows maps added since). */
 void custom_edition_maps_look_again(
 	void);
 
-/* As custom_edition_maps_look_again, but only if the names in the maps
-folders have changed since the last scan (a map list opening). */
-void custom_edition_maps_look_again_if_changed(
-	void);
-
-/* (port) The maps folders looked at, and scanned again if their names have
-changed, on a thread of the scan's own (a map list's opening); and whether
-it is done, its maps then taken for the lists (TRUE also if none runs). */
-void custom_edition_maps_scan_start(
-	void);
-boolean custom_edition_maps_scan_poll(
-	void);
+/* Community Maps refreshes the list without queuing old downloads for renaming. */
+void custom_edition_maps_browse(void);
 
 /* the display index of an entry in the latest level list */
 short custom_edition_maps_level_display_index(
@@ -101,34 +106,26 @@ short custom_edition_maps_display_index_of(
 	boolean campaign,
 	short index);
 
-/* The subfolder of the map at `index`, or "" when it is in the maps folder
-itself. NULL when `index` is past the list. */
-char const *custom_edition_maps_category(
-	boolean campaign,
-	short index);
-
 /* the level name to load for a display index, or NULL */
 boolean custom_edition_maps_sidecar_only(short display_index);
+/* The folder of the copy in the CE menu, empty for loose maps.
+TRUE for maps supplied by the separate Halo Custom Edition install. */
+boolean custom_edition_maps_location(short display_index, char folder[CUSTOM_EDITION_FOLDER_SIZE],
+	unsigned long *file_size, char const **version);
 char const *custom_edition_maps_level_name(
 	short display_index);
 
 /* whether the display index is one of Halo PC's own multiplayer maps (Ice
 Fields, Death Island and so on), which are listed as VANILLA */
+boolean custom_edition_maps_download_name(char const *name);
+boolean custom_edition_maps_room(boolean campaign);
 boolean custom_edition_maps_stock(
 	short display_index);
-
-/* deletes the CE map with this display index: its .map, and the description
-(.txt) and picture (.bmp) beside it, then its set's folder if that is left
-empty; or with whole_folder, the set's folder the map is in, with all in it
-(FALSE for a map at the maps folder's top). Whether it is gone. The maps are
-the menus' to find again (custom_edition_maps_look_again). */
-boolean custom_edition_maps_delete(
-	short display_index,
-	boolean whole_folder);
 
 /* name and description for a display index, or NULL (text_group.c) */
 wchar_t *custom_edition_maps_name(
 	short display_index);
+wchar_t const *custom_edition_maps_local_description(short display_index);
 wchar_t *custom_edition_maps_description(
 	short display_index);
 

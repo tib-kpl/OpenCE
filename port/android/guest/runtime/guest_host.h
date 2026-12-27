@@ -16,6 +16,8 @@ they are.
 #ifndef __GUEST_HOST_H
 #define __GUEST_HOST_H
 
+#include "host_https.h"
+
 /* ---------- process */
 
 /* performs a Linux system call on the guest's behalf, converting the

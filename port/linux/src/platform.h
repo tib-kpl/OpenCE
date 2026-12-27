@@ -107,8 +107,7 @@ cache_files_decompress_windows.c) read ahead by a thread of its own, so that the
 game works on what it has (xbox_files.c); its other reads, and every other file's, are as before */
 void platform_file_read_ahead(HANDLE file);
 const char *platform_data_root(void);
-/* the Halo Custom Edition install the Xbox drive h:\ is (paths.custom_edition),
-or "" when none is set or it has no maps folder */
+/* the configured or detected Halo Custom Edition install (h:\), or "" */
 const char *platform_custom_edition_root(void);
 /* on the desktop, when the data root has no maps folder: offers to copy it
 out of an Xbox disc image into destination (sdl_platform.c), and quits if
