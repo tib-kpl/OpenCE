@@ -2734,9 +2734,9 @@ static void game_engine_rasterize_scoreboard(
 		if (picking && entry->player_index == scoreboard_pick.player_index)
 		{
 			rectangle2d rectangle;
-			short row_left = (short)(left + column * (SCOREBOARD_COLUMN_WIDTH + SCOREBOARD_COLUMN_GAP));
+			short row_left = (short)(left + column * (column_width + gap));
 
-			scoreboard_rectangle(&rectangle, bounds.x0, top, line_height, row_left, SCOREBOARD_COLUMN_WIDTH,
+			scoreboard_rectangle(&rectangle, bounds.x0, top, line_height, row_left, column_width,
 				2 + row, 1);
 			draw_quad(&rectangle, ((pixel32)(long)(110 * PIN(alpha, 0.0f, 1.0f)) << 24) | 0x00FFFFFF);
 		}
