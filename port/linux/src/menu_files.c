@@ -376,6 +376,9 @@ static void read_attributes(struct reader *reader, const char *element, const XM
 
 		if (!strcmp(name, "platform"))
 			continue;
+		/* the map= of upstream's strings.xml (a loc.map's list and index): the menus' text is always our own */
+		if (!strcmp(name, "map") && (!strcmp(element, "strings") || !strcmp(element, "string")))
+			continue;
 		for (field = 0; field < count; field++)
 		{
 			if (strcmp(name, table[field].name))
