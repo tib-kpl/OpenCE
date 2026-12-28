@@ -75,6 +75,86 @@ final class GameStorage {
         editor.commit();
     }
 
+    /**
+     * A game played on another volume has its saves and settings there, not in
+     * the chosen volume's folder, where the game would start a new profile.
+     * When the chosen volume holds no played game (no save/z/lastprof.txt),
+     * copy the most recently played other volume's save folder and config.toml
+     * to it. A copy, never a move, and not the maps: they stay where they are
+     * (the game's cache*.map are rebuilt, the maps extracted from the ISO).
+     * Returns whether something was copied.
+     */
+    static boolean carryPlayerFiles(Context context) {
+        File root = root(context);
+
+        if (root == null || new File(root, "save/z/lastprof.txt").isFile())
+            return false;
+        File from = null;
+
+        for (Volume volume : volumes(context)) {
+            File mark = new File(volume.dir, "save/z/lastprof.txt");
+
+            if (volume.dir.equals(root) || !mark.isFile())
+                continue;
+            if (from == null || mark.lastModified() > new File(from, "save/z/lastprof.txt").lastModified())
+                from = volume.dir;
+        }
+        if (from == null)
+            return false;
+        try {
+            File config = new File(root, "config.toml");
+
+            if (config.isFile() && new File(from, "config.toml").isFile()) {
+                File backup = new File(root, "config.toml.before-copy");
+
+                if (!backup.exists())
+                    copy(config, backup);
+            }
+            copyTree(new File(from, "save"), new File(root, "save"));
+            if (new File(from, "config.toml").isFile())
+                copy(new File(from, "config.toml"), config);
+            return true;
+        } catch (java.io.IOException e) {
+            android.util.Log.w("halo", "storage: could not carry the saves from " + from + ": " + e);
+            return false;
+        }
+    }
+
+    private static void copyTree(File from, File to) throws java.io.IOException {
+        File[] children = from.listFiles();
+
+        if (children == null)
+            return;
+        if (!to.isDirectory() && !to.mkdirs())
+            throw new java.io.IOException("cannot make " + to);
+        for (File child : children) {
+            File target = new File(to, child.getName());
+
+            if (child.isDirectory())
+                copyTree(child, target);
+            else if (!child.getName().matches("cache\\d+\\.map"))
+                copy(child, target);
+        }
+    }
+
+    private static void copy(File from, File to) throws java.io.IOException {
+        File temporary = new File(to.getParentFile(), to.getName() + ".part");
+
+        try (java.io.InputStream in = new java.io.FileInputStream(from);
+             java.io.OutputStream out = new java.io.FileOutputStream(temporary)) {
+            byte[] buffer = new byte[65536];
+            int count;
+
+            while ((count = in.read(buffer)) > 0)
+                out.write(buffer, 0, count);
+        }
+        if (!temporary.renameTo(to)) {
+            to.delete();
+            if (!temporary.renameTo(to))
+                throw new java.io.IOException("cannot write " + to);
+        }
+    }
+
     /** tells the native host the data folder, before its library is loaded */
     static void exportToNative(Context context) {
         File root = root(context);

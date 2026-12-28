@@ -323,6 +323,8 @@ public class LauncherActivity extends Activity {
     private void startGame() {
         if (gameStarted)
             return;
+        // a game played on another volume: bring its saves and settings along, before the game starts a new profile
+        GameStorage.carryPlayerFiles(this);
         Updater.migrateLegacyDriver(dataRoot);
         if (!profileFolderReady())
             return;
